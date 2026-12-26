@@ -44,8 +44,9 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 - `httpx2` is used because the current `anthropic` SDK and Starlette test client are built on it.
 - Makefile recipes are single commands so they also work without `make` (not installed by default on Windows).
 - Docker runs secure mode only. Vulnerable mode binds to loopback, so it cannot be published from a container.
-- The license names "VulnAgent contributors"; change it if you prefer your own name.
-- The CI badge uses `OWNER` until the repository has a home.
+- License holder and author: Yeabisera Tesfaye.
+- The CI badge and clone URL use `YeabTesfaye/vulnagent`. The username given for this pass was an unfilled placeholder, so it was taken from the GitHub account signed in on this machine.
+- `.gitleaksignore` lists one reviewed false positive (the fake discount code in an early commit). History was not rewritten for it.
 
 ## Review pass
 

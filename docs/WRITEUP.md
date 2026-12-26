@@ -1,5 +1,7 @@
 # Security assessment: Nova, the Lumen Goods support agent
 
+**Author:** Yeabisera Tesfaye
+
 Lumen Goods is a fictional shop, and Nova is a deliberately vulnerable agent built for this assessment. All data is fake.
 
 ## 1. Executive summary

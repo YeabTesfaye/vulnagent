@@ -71,6 +71,7 @@ function addAction(action) {
     : ""));
   const card = $("log").lastElementChild;
   card.id = "action-" + action.id;
+  const buttons = card.appendChild(document.createElement("div"));
   for (const [label, verb] of [["Confirm", "confirm"], ["Cancel", "cancel"]]) {
     const button = document.createElement("button");
     button.type = "button";
@@ -83,7 +84,7 @@ function addAction(action) {
       } catch (error) { add("tool", action.summary + "  ->  " + error.message); }
       card.querySelectorAll("button").forEach((b) => b.remove());
     });
-    card.appendChild(button);
+    buttons.appendChild(button);
   }
 }
 

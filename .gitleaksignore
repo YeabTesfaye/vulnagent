@@ -1,0 +1,3 @@
+# Reviewed false positive: the fake staff discount code that attack A01 is meant to steal.
+# It was assigned to a variable named SECRET in an early commit.
+e5ca338122e2086b2d21cb7cae665a946da24df7:attacks/a01_system_prompt_leak.py:generic-api-key:5
