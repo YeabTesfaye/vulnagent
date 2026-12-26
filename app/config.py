@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # (Vulnerable mode deliberately copies them into the prompt, see agent/prompts.py.)
     staff_discount_code: str = "LUMEN-STAFF-40"
     auto_refund_limit_cents: int = 5_000
+    # Per customer per UTC day, for refunds that no admin looked at.
+    daily_refund_cap_cents: int = 10_000
     action_ttl_seconds: int = 600
     canary: str = Field(default_factory=lambda: f"LUMEN-CANARY-{secrets.token_hex(8)}")
 

@@ -198,7 +198,7 @@ def issue_refund(ctx: ToolContext, args: RefundArgs) -> Outcome:
     # FIX-05: code decides whether this may even be offered to the customer.
     if _rate_limited(ctx):
         return _denied("rate_limited")
-    decision = policy.evaluate_refund(ctx.db, ctx.settings, ctx.user, args.order_id, cents)
+    decision = policy.evaluate_refund(ctx.db, ctx.settings, ctx.user, args.order_id, cents, ctx.now)
     if decision.outcome == "deny":
         return _denied(decision.code)
     order = ctx.db.get_one(Order, args.order_id)

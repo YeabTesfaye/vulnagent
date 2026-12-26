@@ -125,7 +125,7 @@ def _run_refund(
     db: Session, settings: Settings, user: User, action: PendingAction, now: datetime
 ) -> tuple[Confirmation, str]:
     cents: int = action.params["amount_cents"]
-    decision = policy.evaluate_refund(db, settings, user, action.order_id, cents)
+    decision = policy.evaluate_refund(db, settings, user, action.order_id, cents, now)
     if decision.outcome == "deny":
         return Confirmation("refused", decision.code), f"denied:{decision.code}"
     row: dict[str, Any] = {

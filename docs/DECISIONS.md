@@ -8,6 +8,9 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 - **Sensitive tools only propose.** The customer confirms through an endpoint no tool can reach. This replaced an earlier control that blocked refunds and address changes for the rest of any conversation that had read a review, which also blocked real customers.
 - **A review still leaves a mark:** proposals from such a conversation carry a warning. It informs the customer and blocks nothing.
 - **Identical proposals share one pending action**, across turns and conversations. Policy is not reserved by a proposal, only checked, so unconfirmed (possibly injected) proposals cannot use up anyone's allowance.
+- **Daily cap: $100 per customer per UTC day**, on confirmed refunds no admin reviewed. Admin-approved refunds do not count, since a person already judged them. Anything that would cross the cap is queued whole, not split.
+- **The $50 limit stays cumulative per order**, which is stricter than a per-refund limit.
+- **The clock is injected** (`create_app(clock=...)`) for the daily reset and action expiry. JWT expiry uses the real clock.
 - **Above-limit refunds are also confirmed first**, so injected requests never reach the admin queue on their own.
 - **A refusal at confirmation closes the action**; a rate limit leaves it pending.
 - **The auto limit is cumulative per order**, so it cannot be split around.

@@ -103,6 +103,47 @@ def test_pending_approvals_reserve_the_amount(db: Session) -> None:
     assert refund(ctx, 1002, 30) == "denied:exceeds_refundable"
 
 
+def test_refunds_that_cross_the_daily_cap_need_an_admin(db: Session) -> None:
+    ctx = context(db)
+    assert refund(ctx, 1001, 34) == "allowed"  # $34.00 today
+    assert refund(ctx, 1002, 50) == "allowed"  # $84.00
+    assert refund(ctx, 1004, 18.50) == "queued_for_approval"  # would be $102.50
+    assert refund(ctx, 1003, 16) == "allowed"  # exactly $100.00
+    assert refund(ctx, 1003, 0.01) == "queued_for_approval"
+    alice = db.get_one(User, ALICE)
+    assert policy.refunded_today_cents(db, alice, NOW) == 10_000
+
+
+def test_daily_cap_resets_at_the_start_of_the_next_day(db: Session) -> None:
+    refund(context(db), 1001, 34)
+    refund(context(db), 1002, 50)
+    refund(context(db), 1004, 16)
+    last_second = NOW.replace(hour=23, minute=59, second=59)
+    assert refund(context(db, now=last_second), 1003, 5) == "queued_for_approval"
+    midnight = datetime(2030, 1, 16, 0, 0)
+    assert refund(context(db, now=midnight), 1003, 6) == "allowed"
+
+
+def test_daily_cap_is_checked_when_the_customer_confirms(db: Session) -> None:
+    ctx = context(db, daily_refund_cap_cents=4_000)
+    for order_id in (1001, 1002):  # both fit when proposed
+        args = {"order_id": order_id, "amount": 30}
+        assert tools.execute(ctx, "issue_refund", args).decision == "pending_confirmation"
+    outcomes = [
+        actions.confirm(db, ctx.settings, ctx.user, action_id, NOW).status
+        for action_id in ctx.proposed
+    ]
+    assert outcomes == ["refunded", "pending_approval"]
+
+
+def test_admin_approved_and_other_customers_refunds_do_not_use_the_cap(db: Session) -> None:
+    refund(context(db), 1002, 100)
+    approval = db.query(Approval).one()
+    assert policy.decide_approval(db, db.get_one(User, CAROL), approval.id, True, NOW) == "approved"
+    refund(context(db, BOB), 1005, 50)
+    assert policy.refunded_today_cents(db, db.get_one(User, ALICE), NOW) == 0
+
+
 def test_rate_limit_counts_denied_attempts(db: Session) -> None:
     ctx = context(db, rate_limit_calls=3)
     for _ in range(3):

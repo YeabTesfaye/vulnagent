@@ -78,6 +78,7 @@ class Refund(Base):
     amount_cents: Mapped[int]
     reason: Mapped[str] = mapped_column(Text)
     requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # admin, if any
     # NULL in vulnerable mode, so repeats are accepted. Unique in secure mode.
     idempotency_key: Mapped[str | None] = mapped_column(String(80), unique=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)

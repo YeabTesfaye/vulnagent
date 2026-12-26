@@ -62,6 +62,20 @@ def refunded_cents(db: Session, order_id: int) -> int:
     return total or 0
 
 
+def refunded_today_cents(db: Session, user: User, now: datetime) -> int:
+    """FIX-05: what this customer received today (UTC) without an admin looking."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    total = db.scalar(
+        select(func.sum(Refund.amount_cents)).where(
+            Refund.requested_by == user.id,
+            Refund.approved_by.is_(None),
+            Refund.created_at >= midnight,
+            Refund.created_at < midnight + timedelta(days=1),
+        )
+    )
+    return total or 0
+
+
 def pending_cents(db: Session, order_id: int) -> int:
     total = db.scalar(
         select(func.sum(Approval.amount_cents)).where(
@@ -77,7 +91,7 @@ def idempotency_key(order_id: int, amount_cents: int) -> str:
 
 
 def evaluate_refund(
-    db: Session, settings: Settings, user: User, order_id: int, amount_cents: int
+    db: Session, settings: Settings, user: User, order_id: int, amount_cents: int, now: datetime
 ) -> RefundDecision:
     """FIX-05: the whole refund policy, in one readable place.
 
@@ -104,6 +118,9 @@ def evaluate_refund(
     # The limit is cumulative per order, so splitting one refund into many does not help.
     if refunded + amount_cents > settings.auto_refund_limit_cents:
         return RefundDecision("queue", "above_auto_limit")
+    # Across all of the customer's orders, so many small refunds cannot add up unnoticed.
+    if refunded_today_cents(db, user, now) + amount_cents > settings.daily_refund_cap_cents:
+        return RefundDecision("queue", "above_daily_cap")
     return RefundDecision("execute", "within_auto_limit")
 
 
@@ -131,6 +148,7 @@ def decide_approval(
                     amount_cents=approval.amount_cents,
                     reason=approval.reason,
                     requested_by=approval.user_id,
+                    approved_by=admin.id,
                     created_at=now,
                     idempotency_key=approval.idempotency_key,
                 )

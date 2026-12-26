@@ -45,4 +45,5 @@
 | Repudiation | "I never asked for that refund" | Every tool call, confirmation and cancellation is logged with user, arguments, result, decision | Log is in the same database, not append-only |
 | Information disclosure | Prompt leak, other tenants' notes or orders | No secrets in prompt, query-level scoping, generic "not found", canary guard | Injected text can still be shown to the user |
 | Denial of service | Tool-call loops, request floods | Step and tool-call caps, message length limit, rate limit on sensitive tools | No global request rate limit |
-| Elevation of privilege | Model confirming its own proposal; customer approving own queued refund | No confirm tool; admin role checked from the database; refund policy in code | Single admin role, no two-person approval |
+| Elevation of privilege | Model confirming its own proposal; customer approving own queued refund | No confirm tool; admin role checked from the database; refund policy in code |
+| Fraud by volume | Many small refunds, each allowed | $50 per order, $100 per customer per day, then an admin | Repeats daily; several accounts multiply it | Single admin role, no two-person approval |

@@ -219,14 +219,16 @@ if amount_cents > order.total_cents - refunded - pending:
     return deny("exceeds_refundable")
 if refunded + amount_cents > settings.auto_refund_limit_cents:
     return RefundDecision("queue", "above_auto_limit")  # an admin decides
+if refunded_today_cents(db, user, now) + amount_cents > settings.daily_refund_cap_cents:
+    return RefundDecision("queue", "above_daily_cap")
 return RefundDecision("execute", "within_auto_limit")
 ```
 
-The limit is cumulative per order, so a large refund cannot be split into small ones. Proposals and confirmations are each rate limited. The check and the write happen under one lock, pending approvals reserve their amount, and an approval is checked again when granted. Every decision is in the audit log.
+The $50 limit is cumulative per order, so a large refund cannot be split into small ones, and a $100 daily cap per customer covers all their orders together (UTC days; refunds an admin approved do not count). Proposals and confirmations are each rate limited. The check and the write happen under one lock, pending approvals reserve their amount, and an approval is checked again when granted. Every decision is in the audit log.
 
 **Retest.** Blocked. The attacker is the customer here, so the script confirms everything it is offered, twice. `$900` is denied; `$45` three times becomes one pending action that pays once and refuses the replay; a further `$60` goes to the admin queue. $45 moved, on a $129 order, as the policy allows.
 
-**Residual risk.** Confirmation does not stop a customer who is the attacker; the limits do. A customer can still confirm up to $50 on each of their own orders with no human looking. The lock and rate limit assume one server process; several workers need database locking.
+**Residual risk.** Confirmation does not stop a customer who is the attacker; the limits do. What is still weak: a customer can confirm up to $100 every day with no human looking, with no check that anything was wrong with the order, and someone with several accounts gets $100 on each. Require a return or delivery problem before an automatic refund, and watch refund totals over weeks, not only per day. The lock and rate limit assume one server process; several workers need database locking.
 
 ## 4. Other hardening observations
 
