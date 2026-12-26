@@ -4,11 +4,14 @@
 install:
 	uv sync
 
+run: export SECURITY_MODE := secure
 run:
-	SECURITY_MODE=secure uv run python -m app.main
+	uv run python -m app.main
 
+run-vulnerable: export SECURITY_MODE := vulnerable
+run-vulnerable: export HOST := 127.0.0.1
 run-vulnerable:
-	SECURITY_MODE=vulnerable HOST=127.0.0.1 uv run python -m app.main
+	uv run python -m app.main
 
 lint:
 	uv run ruff check .
