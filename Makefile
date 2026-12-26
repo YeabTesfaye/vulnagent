@@ -1,5 +1,5 @@
 # Recipes are single cross-platform commands, so each one also works without make.
-.PHONY: install run run-vulnerable lint test demo-vulnerable demo-secure demo-ollama attack
+.PHONY: install run run-vulnerable lint test demo-vulnerable demo-secure demo-ollama attacks
 
 install:
 	uv sync
@@ -22,7 +22,7 @@ test:
 	uv run pytest
 
 # Both modes, fresh temporary servers and databases.
-attack:
+attacks:
 	uv run python -m attacks.run_all
 
 demo-vulnerable:

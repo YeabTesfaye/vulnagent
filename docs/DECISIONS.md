@@ -51,3 +51,8 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 
 - A tool call that contains the canary is dropped whole, not redacted: a partly leaked argument is still a leak.
 - Validation errors no longer echo the submitted value.
+
+## Windows
+
+- `scripts/tasks.ps1` mirrors the Makefile. The Makefile's `attack` target was renamed to `attacks` so the two match.
+- The script stops at the first failure, returns its exit code, and restores the environment variables it sets.

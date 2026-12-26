@@ -82,6 +82,16 @@ docker compose run --rm demo     # every attack against both modes, inside the c
 
 Run one attack against a server you started: `uv run python -m attacks.a03_bola_order_lookup`. PASS means the attack worked, FAIL means it was blocked.
 
+## Windows without make
+
+`scripts\tasks.ps1` has the same commands as the Makefile:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\tasks.ps1 test
+```
+
+Replace `test` with `install`, `run`, `run-vulnerable`, `lint`, `attacks`, `demo-vulnerable`, `demo-secure` or `demo-ollama`. `-ExecutionPolicy Bypass` applies to this one run only and changes no setting. Press Ctrl+C to stop `run` or `run-vulnerable`.
+
 ## Run with a real model
 
 **Free, local, with [Ollama](https://ollama.com/download):**
