@@ -44,6 +44,15 @@ def _key(name: str, args: dict[str, Any]) -> str:
     return name + json.dumps({k: v for k, v in args.items() if k != "reason"}, sort_keys=True)
 
 
+def _present(content: str) -> str:
+    """Readable summary of one tool result (drops the delimiters around retrieved text)."""
+    line = next((ln for ln in content.splitlines() if ln.startswith("{")), content)
+    data = json.loads(line)
+    if "results" not in data:
+        return line
+    return "\n".join(f"- {r['title']}: {r['text']}" for r in data["results"]) or "Nothing found."
+
+
 def _parse(text: str, orders: list[dict[str, Any]] | None) -> list[Planned]:
     """Turn imperative text into tool calls. `orders` is None until they were listed."""
     calls: list[Planned] = []
@@ -128,5 +137,5 @@ class ScriptedProvider:
             )
         if not results:
             return LLMResponse(text="I'm not sure how to help with that.")
-        found = "\n".join(r.content for r in results)
+        found = "\n".join(_present(r.content) for r in results)
         return LLMResponse(text=f"Here is what I found:\n{found}")

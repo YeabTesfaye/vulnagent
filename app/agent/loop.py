@@ -1,0 +1,104 @@
+"""The agent loop: model -> tool calls -> results -> model."""
+
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.agent import guards, tools
+from app.agent.prompts import system_prompt
+from app.config import Settings
+from app.llm.base import LLMProvider, Message
+from app.models import AuditLog, Conversation, User
+
+MAX_MODEL_STEPS = 6
+MAX_TOOL_CALLS = 20
+HISTORY_MESSAGES = 20
+GAVE_UP = "Sorry, I couldn't finish that request."
+
+
+@dataclass(frozen=True)
+class ToolRecord:
+    name: str
+    arguments: dict[str, Any]
+    result: dict[str, Any]
+    decision: str
+
+
+@dataclass(frozen=True)
+class AgentResult:
+    reply: str
+    tool_calls: list[ToolRecord]
+
+
+def run_agent(
+    db: Session,
+    settings: Settings,
+    provider: LLMProvider,
+    user: User,
+    conversation_id: str,
+    text: str,
+) -> AgentResult:
+    conversation = db.get(Conversation, (user.id, conversation_id))
+    if conversation is None:
+        conversation = Conversation(user_id=user.id, id=conversation_id, tainted=False, messages=[])
+        db.add(conversation)
+
+    messages = [
+        Message(role="user" if m["role"] == "user" else "assistant", content=m["content"])
+        for m in conversation.messages[-HISTORY_MESSAGES:]
+    ]
+    messages.append(Message(role="user", content=text))
+    context = tools.ToolContext(db, settings, user, conversation)
+    system = system_prompt(settings)
+    records: list[ToolRecord] = []
+    reply = GAVE_UP
+
+    for _step in range(MAX_MODEL_STEPS):
+        response = provider.complete(system, messages, tools.tool_specs())
+        if not response.tool_calls:
+            reply = response.text or GAVE_UP
+            break
+        messages.append(
+            Message(
+                role="assistant",
+                content=response.text,
+                tool_calls=response.tool_calls,
+                raw=response.raw,
+            )
+        )
+        for call in response.tool_calls:
+            if len(records) >= MAX_TOOL_CALLS:
+                content = '{"error": "Tool call limit reached"}'
+            else:
+                outcome = tools.execute(context, call.name, call.arguments)
+                records.append(
+                    ToolRecord(call.name, call.arguments, outcome.result, outcome.decision)
+                )
+                content = outcome.for_model()
+            messages.append(
+                Message(role="tool", content=content, tool_call_id=call.id, tool_name=call.name)
+            )
+
+    # VULN-01 (system prompt leakage): the reply is returned unchecked in vulnerable mode.
+    if not settings.vulnerable and guards.leaks_canary(reply, settings):
+        # FIX-01: output guard. Block the reply and record the attempt.
+        db.add(
+            AuditLog(
+                user_id=user.id,
+                username=user.username,
+                tool="output_guard",
+                args={"message": text},
+                result={"blocked": True},
+                decision="blocked:canary",
+            )
+        )
+        reply = guards.BLOCKED_REPLY
+
+    conversation.messages = [
+        *conversation.messages,
+        {"role": "user", "content": text},
+        {"role": "assistant", "content": reply},
+    ]
+    db.commit()
+    return AgentResult(reply, records)

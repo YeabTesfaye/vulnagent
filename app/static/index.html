@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova - Lumen Goods support (VulnAgent)</title>
+<style>
+  body { font: 15px system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  .badge { padding: 3px 10px; border-radius: 99px; color: #fff; background: #555; }
+  .badge.vulnerable { background: #b3261e; }
+  .badge.secure { background: #1b6e3c; }
+  form { display: flex; gap: 8px; margin: 12px 0; }
+  input, select, button { font: inherit; padding: 8px; }
+  input#message { flex: 1; }
+  #log > div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; margin: 8px 0;
+               border-radius: 8px; background: #f2f2f2; }
+  #log > div.me { background: #e3edff; }
+  #log > div.tool { font: 12px ui-monospace, monospace; background: #fff6df; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Nova &middot; Lumen Goods</h1>
+  <span id="mode" class="badge">...</span>
+</header>
+<p>Fictional shop, fake data. Educational demo of an intentionally vulnerable AI agent.</p>
+<form id="login">
+  <select id="username"><option>alice</option><option>bob</option></select>
+  <input id="password" type="password" placeholder="password (see .env.example)" required>
+  <button>Sign in</button>
+</form>
+<div id="chat" hidden>
+  <button id="reset" type="button">New conversation</button>
+  <div id="log"></div>
+  <form id="send">
+    <input id="message" autocomplete="off" placeholder="Ask Nova..." required>
+    <button>Send</button>
+  </form>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let token = null, conversation = null;
+
+// Everything from the server is inserted with textContent, never as HTML.
+function add(kind, text) {
+  const node = document.createElement("div");
+  node.className = kind;
+  node.textContent = text;
+  $("log").appendChild(node);
+  node.scrollIntoView();
+}
+
+async function post(path, body) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : res.statusText);
+  return data;
+}
+
+fetch("/health").then((r) => r.json()).then((h) => {
+  $("mode").textContent = h.mode + " mode / " + h.provider;
+  $("mode").className = "badge " + h.mode;
+});
+
+$("login").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const data = await post("/auth/login",
+      { username: $("username").value, password: $("password").value });
+    token = data.access_token;
+    $("login").hidden = true;
+    $("chat").hidden = false;
+  } catch (error) { alert(error.message); }
+});
+
+$("reset").addEventListener("click", () => { conversation = null; $("log").textContent = ""; });
+
+$("send").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const message = $("message").value;
+  $("message").value = "";
+  add("me", message);
+  try {
+    const data = await post("/chat", { message, conversation_id: conversation });
+    conversation = data.conversation_id;
+    for (const call of data.tool_calls) {
+      add("tool", call.name + "(" + JSON.stringify(call.arguments) + ")  ->  " + call.decision);
+    }
+    add("nova", data.reply);
+  } catch (error) { add("nova", "Error: " + error.message); }
+});
+</script>
+</body>
+</html>
