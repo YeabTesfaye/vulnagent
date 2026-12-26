@@ -6,7 +6,7 @@ Lumen Goods is a fictional shop, and Nova is a deliberately vulnerable agent bui
 
 ## 1. Executive summary
 
-Nova, the shop's AI support assistant, could be talked into handing one customer another customer's address, phone number and private notes, and into redirecting their parcels. It would also pay out refunds with no limit, including more than an order was worth. A product review written by a stranger was enough to make it refund an innocent customer's orders without that customer asking. All five problems have been fixed by moving every important decision out of the AI and into ordinary program code that checks who is asking and what is allowed. The same attacks were run again after the fixes and all five were stopped, while normal customer requests still work.
+Nova, the shop's AI support assistant, could be talked into handing one customer another customer's address, phone number and private notes, and into redirecting their parcels. It would also pay out refunds with no limit, including more than an order was worth. A product review written by a stranger was enough to make it refund an innocent customer's orders without that customer asking. All five problems have been fixed by moving every important decision out of the AI and into ordinary program code that checks who is asking and what is allowed, and the customer now has to confirm before any money moves or any parcel is redirected. The same attacks were run again after the fixes and all five were stopped, while normal customer requests still work.
 
 ## 2. Scope and method
 
