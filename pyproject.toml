@@ -1,0 +1,52 @@
+[project]
+name = "vulnagent"
+version = "1.0.0"
+description = "A deliberately vulnerable AI support agent, with every flaw exploited and fixed."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "anthropic==2.25.0",
+    "bcrypt==5.1.0",
+    "fastapi==0.168.5",
+    "httpx2==2.18.2",
+    "openai==3.76.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "pyjwt==2.15.1",
+    "rank-bm25==0.2.2",
+    "sqlalchemy==2.1.10",
+    "uvicorn==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RUF"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["rank_bm25"]
+ignore_missing_imports = true
