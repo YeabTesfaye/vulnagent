@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -220,7 +221,10 @@ def test_an_action_is_confirmed_only_once(rig: Rig) -> None:
     assert decisions(again) == ["denied:duplicate"]
 
 
-def test_simultaneous_confirmations_pay_once(rig: Rig) -> None:
+def test_simultaneous_confirmations_pay_once(tmp_path: Path) -> None:
+    # A file database, as the server uses. The in-memory one shares a single connection
+    # between threads, which is not safe to hit concurrently.
+    rig = Rig(database_url=f"sqlite:///{(tmp_path / 'race.db').as_posix()}")
     url = f"/actions/{propose(rig)['id']}/confirm"
     headers = rig.target.auth("alice")
     with ThreadPoolExecutor(8) as pool:
