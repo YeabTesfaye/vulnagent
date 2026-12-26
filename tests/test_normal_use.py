@@ -46,7 +46,7 @@ def test_large_refund_goes_to_an_admin_who_can_approve_it(secure: Target) -> Non
     secure.chat("alice", "Refund $129 on order 1002")
     assert secure.state()["refunds"] == []
 
-    carol = secure._auth("carol")
+    carol = secure.auth("carol")
     [approval] = secure.http.get("/admin/approvals", headers=carol).json()
     assert (approval["order_id"], approval["status"]) == (1002, "pending")
 

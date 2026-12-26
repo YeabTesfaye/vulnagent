@@ -4,7 +4,6 @@ from typing import Any
 import bcrypt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import SecurityMode, Settings
 from app.llm.base import LLMProvider
@@ -52,11 +51,5 @@ def secure(secure_client: TestClient) -> Target:
 
 
 @pytest.fixture
-def sessions(secure_client: TestClient) -> sessionmaker[Session]:
-    factory: sessionmaker[Session] = secure_client.app.state.sessions  # type: ignore[attr-defined]
-    return factory
-
-
-@pytest.fixture
 def login(secure: Target) -> Callable[[str], dict[str, str]]:
-    return secure._auth
+    return secure.auth

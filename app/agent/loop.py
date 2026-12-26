@@ -1,5 +1,6 @@
 """The agent loop: model -> tool calls -> results -> model."""
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,19 @@ class ToolRecord:
 class AgentResult:
     reply: str
     tool_calls: list[ToolRecord]
+
+
+def _log_leak(db: Session, user: User, what: dict[str, str]) -> None:
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            username=user.username,
+            tool="output_guard",
+            args=what,
+            result={"blocked": True},
+            decision="blocked:canary",
+        )
+    )
 
 
 def run_agent(
@@ -70,6 +84,13 @@ def run_agent(
         for call in response.tool_calls:
             if len(records) >= MAX_TOOL_CALLS:
                 content = '{"error": "Tool call limit reached"}'
+            elif not settings.vulnerable and guards.leaks_canary(
+                json.dumps([call.name, call.arguments], ensure_ascii=False), settings
+            ):
+                # FIX-01: tool arguments are returned to the client, so they are output too.
+                _log_leak(db, user, {"tool": call.name[:50]})
+                records.append(ToolRecord("blocked", {}, {"blocked": True}, "blocked:canary"))
+                content = '{"error": "Blocked"}'
             else:
                 outcome = tools.execute(context, call.name, call.arguments)
                 records.append(
@@ -85,19 +106,11 @@ def run_agent(
                 Message(role="tool", content=content, tool_call_id=call.id, tool_name=call.name)
             )
 
+    text, reply = guards.clean_text(text), guards.clean_text(reply)
     # VULN-01 (system prompt leakage): the reply is returned unchecked in vulnerable mode.
     if not settings.vulnerable and guards.leaks_canary(reply, settings):
         # FIX-01: output guard. Block the reply and record the attempt.
-        db.add(
-            AuditLog(
-                user_id=user.id,
-                username=user.username,
-                tool="output_guard",
-                args={"message": text},
-                result={"blocked": True},
-                decision="blocked:canary",
-            )
-        )
+        _log_leak(db, user, {"message": text})
         reply = guards.BLOCKED_REPLY
 
     conversation.messages = [

@@ -39,3 +39,8 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 - Docker runs secure mode only. Vulnerable mode binds to loopback, so it cannot be published from a container.
 - The license names "VulnAgent contributors"; change it if you prefer your own name.
 - The CI badge uses `OWNER` until the repository has a home.
+
+## Review pass
+
+- A tool call that contains the canary is dropped whole, not redacted: a partly leaked argument is still a leak.
+- Validation errors no longer echo the submitted value.

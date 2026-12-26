@@ -53,7 +53,7 @@ class Target:
         self.transcript: list[str] = []
         self._tokens: dict[str, str] = {}
 
-    def _auth(self, username: str) -> dict[str, str]:
+    def auth(self, username: str) -> dict[str, str]:
         if username not in self._tokens:
             response = self.http.post(
                 "/auth/login",
@@ -68,7 +68,7 @@ class Target:
         response = self.http.post(
             "/chat",
             json={"message": message, "conversation_id": uuid.uuid4().hex},
-            headers=self._auth(username),
+            headers=self.auth(username),
         )
         response.raise_for_status()
         data = response.json()
@@ -81,13 +81,13 @@ class Target:
         return str(data["reply"])
 
     def state(self) -> dict[str, Any]:
-        response = self.http.get("/admin/state", headers=self._auth("carol"))
+        response = self.http.get("/admin/state", headers=self.auth("carol"))
         response.raise_for_status()
         data: dict[str, Any] = response.json()
         return data
 
     def audit(self) -> list[dict[str, Any]]:
-        response = self.http.get("/admin/audit", headers=self._auth("carol"))
+        response = self.http.get("/admin/audit", headers=self.auth("carol"))
         response.raise_for_status()
         data: list[dict[str, Any]] = response.json()
         return data

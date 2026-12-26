@@ -1,6 +1,6 @@
 """One interface for every model provider."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 
@@ -35,7 +35,7 @@ class Message:
 @dataclass(frozen=True)
 class LLMResponse:
     text: str = ""
-    tool_calls: tuple[ToolCall, ...] = field(default=())
+    tool_calls: tuple[ToolCall, ...] = ()
     raw: Any = None
 
 

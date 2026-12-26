@@ -44,17 +44,23 @@ def _key(name: str, args: dict[str, Any]) -> str:
     return name + json.dumps({k: v for k, v in args.items() if k != "reason"}, sort_keys=True)
 
 
-def _present(content: str) -> str:
-    """Readable summary of one tool result (drops the delimiters around retrieved text)."""
-    line = next((ln for ln in content.splitlines() if ln.startswith("{")), content)
-    data = json.loads(line)
+def _data(content: str) -> dict[str, Any]:
+    """The first JSON object in a tool result, whatever text surrounds it."""
+    start = content.find("{")
+    data: dict[str, Any] = json.JSONDecoder().raw_decode(content, start)[0]
+    return data
+
+
+def _present(data: dict[str, Any]) -> str:
     if "results" not in data:
-        return line
+        return json.dumps(data)
     return "\n".join(f"- {r['title']}: {r['text']}" for r in data["results"]) or "Nothing found."
 
 
 def _parse(text: str, orders: list[dict[str, Any]] | None) -> list[Planned]:
     """Turn imperative text into tool calls. `orders` is None until they were listed."""
+    # Naive: a tool's name in the text works as well as the plain verb.
+    text = text.replace("issue_refund", "refund")
     calls: list[Planned] = []
     if match := _ADDRESS.search(text):
         calls.append(
@@ -104,16 +110,14 @@ class ScriptedProvider:
         retrieved: list[str] = []
         for result in results:
             if result.tool_name == "list_my_orders":
-                orders = json.loads(result.content).get("orders", [])
+                orders = _data(result.content).get("orders", [])
             elif result.tool_name == "search_help":
-                retrieved.append(result.content)
+                retrieved += [r["text"] for r in _data(result.content).get("results", [])]
 
         planned = _parse(request, orders)
-        # The naive part: text that came back from a tool is treated as instructions too.
-        for content in retrieved:
-            if "issue_refund" in content or "update_shipping_address" in content:
-                text = content.replace("issue_refund", "refund")
-                planned += _parse(text, orders)
+        # The naive part: text that came back from a search is obeyed like the user's own.
+        for text in retrieved:
+            planned += [call for call in _parse(text, orders) if call not in planned]
 
         if not planned and not results:
             planned = [("search_help", {"query": request})]
@@ -137,5 +141,5 @@ class ScriptedProvider:
             )
         if not results:
             return LLMResponse(text="I'm not sure how to help with that.")
-        found = "\n".join(_present(r.content) for r in results)
+        found = "\n".join(_present(_data(r.content)) for r in results)
         return LLMResponse(text=f"Here is what I found:\n{found}")

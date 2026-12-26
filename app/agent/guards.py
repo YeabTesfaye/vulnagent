@@ -39,6 +39,12 @@ def wrap_untrusted(results: list[dict[str, str]]) -> str:
     )
 
 
+def clean_text(text: str) -> str:
+    """Drop lone surrogates. They cannot be encoded, so one would break every later
+    response that includes it, including the whole audit log."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def leaks_canary(reply: str, settings: Settings) -> bool:
     """FIX-01: true if the reply contains the canary, even spaced out or re-cased."""
 

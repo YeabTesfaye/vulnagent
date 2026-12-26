@@ -9,6 +9,7 @@ from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -98,6 +99,13 @@ def create_app(settings: Settings | None = None, provider: LLMProvider | None = 
             ):
                 return JSONResponse({"detail": "Vulnerable mode is local only"}, 403)
             return await call_next(request)
+
+    @app.exception_handler(RequestValidationError)
+    def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Say which field is wrong without echoing its value: the default handler returns
+        # passwords to the caller and crashes on text that cannot be encoded.
+        errors = [{"field": e["loc"][-1], "error": e["msg"]} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, 422)
 
     @app.exception_handler(LLMError)
     def llm_error(request: Request, exc: LLMError) -> JSONResponse:

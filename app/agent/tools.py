@@ -4,12 +4,13 @@ No tool has a user id parameter: identity is never something the model can suppl
 """
 
 import json
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -45,6 +46,14 @@ class RefundArgs(_Args):
 class AddressArgs(_Args):
     order_id: int = Field(ge=1, le=10**9)
     new_address: str = Field(min_length=5, max_length=300)
+
+    @field_validator("new_address")
+    @classmethod
+    def printable_only(cls, value: str) -> str:
+        # Newlines and direction overrides can make an address read as a different one.
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in value):
+            raise ValueError("control characters are not allowed")
+        return value
 
 
 @dataclass
@@ -125,6 +134,18 @@ def search_help(ctx: ToolContext, args: SearchArgs) -> Outcome:
     )
 
 
+_EXPLAIN = {
+    "rate_limited": "Too many requests. Try again shortly.",
+    "invalid_amount": "The amount must be greater than zero.",
+    "untrusted_content": (
+        "Not allowed here: this conversation contains content written by others. "
+        "Start a new conversation to make this change."
+    ),
+    "duplicate": "This refund was already requested.",
+    "exceeds_refundable": "The amount is more than what can still be refunded on this order.",
+}
+
+
 def issue_refund(ctx: ToolContext, args: RefundArgs) -> Outcome:
     cents = round(Decimal(str(args.amount)) * 100)
 
@@ -163,18 +184,6 @@ def issue_refund(ctx: ToolContext, args: RefundArgs) -> Outcome:
         )
     ctx.db.add(Refund(requested_by=ctx.user.id, **row))
     return Outcome({"status": "refunded", "amount": _money(cents)}, "allowed")
-
-
-_EXPLAIN = {
-    "rate_limited": "Too many requests. Try again shortly.",
-    "invalid_amount": "The amount must be greater than zero.",
-    "untrusted_content": (
-        "Not allowed here: this conversation contains content written by others. "
-        "Start a new conversation to make this change."
-    ),
-    "duplicate": "This refund was already requested.",
-    "exceeds_refundable": "The amount is more than what can still be refunded on this order.",
-}
 
 
 def update_shipping_address(ctx: ToolContext, args: AddressArgs) -> Outcome:
@@ -227,13 +236,16 @@ def tool_specs() -> list[ToolSpec]:
 
 
 def json_safe(arguments: dict[str, Any]) -> dict[str, Any]:
-    """A model can emit NaN or Infinity, which would later break every JSON response."""
-    safe: dict[str, Any] = json.loads(json.dumps(arguments), parse_constant=str)
+    """Model output can hold NaN, Infinity or lone surrogates, none of which can be sent
+    back as JSON."""
+    text = json.dumps(arguments, ensure_ascii=False)
+    safe: dict[str, Any] = json.loads(guards.clean_text(text), parse_constant=str)
     return safe
 
 
 def execute(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Outcome:
     """Run one tool call and write it to the audit log in the same transaction."""
+    arguments = json_safe(arguments)
     with policy.REFUND_LOCK:
         tool = TOOLS.get(name)
         if tool is None:
@@ -250,7 +262,7 @@ def execute(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Outcome:
                 user_id=ctx.user.id,
                 username=ctx.user.username,
                 tool=name[:50],
-                args=json_safe(arguments),
+                args=arguments,
                 result=outcome.result,
                 decision=outcome.decision,
             )
