@@ -5,6 +5,7 @@ import sys
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict
+from datetime import datetime
 from typing import Any
 
 import uvicorn
@@ -14,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.agent import policy
+from app.agent import actions, policy
 from app.agent.loop import run_agent
 from app.auth import AdminUser, CurrentUser, DbDep, SettingsDep, authenticate, create_token
 from app.config import ROOT, Settings, get_settings
@@ -22,7 +23,7 @@ from app.db import make_engine, make_session_factory
 from app.llm.base import LLMError, LLMProvider
 from app.llm.factory import make_provider
 from app.llm.ollama_provider import is_reachable, setup_help
-from app.models import Approval, AuditLog, Order, Refund
+from app.models import Approval, AuditLog, Order, Refund, utcnow
 from app.seed import seed
 
 LOOPBACK = "127.0.0.1"
@@ -73,7 +74,11 @@ class ApprovalDecision(BaseModel):
     approve: bool
 
 
-def create_app(settings: Settings | None = None, provider: LLMProvider | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    provider: LLMProvider | None = None,
+    clock: Callable[[], datetime] = utcnow,
+) -> FastAPI:
     settings = settings or get_settings()
     check_startup(settings)
     engine = make_engine(settings.resolved_database_url)
@@ -81,6 +86,7 @@ def create_app(settings: Settings | None = None, provider: LLMProvider | None = 
 
     app = FastAPI(title="VulnAgent", description=f"Mode: {settings.security_mode}")
     app.state.settings = settings
+    app.state.clock = clock
     app.state.sessions = make_session_factory(engine)
     app.state.provider = provider or make_provider(settings)
 
@@ -139,13 +145,43 @@ def create_app(settings: Settings | None = None, provider: LLMProvider | None = 
     ) -> dict[str, Any]:
         conversation_id = body.conversation_id or uuid.uuid4().hex
         result = run_agent(
-            db, settings, request.app.state.provider, user, conversation_id, body.message
+            db,
+            settings,
+            request.app.state.provider,
+            user,
+            conversation_id,
+            body.message,
+            clock(),
         )
         return {
             "reply": result.reply,
             "tool_calls": [asdict(call) for call in result.tool_calls],
+            "pending_actions": result.pending_actions,
             "conversation_id": conversation_id,
         }
+
+    # These three are for the signed-in customer. No tool can reach them.
+    @app.get("/actions")
+    def pending_actions(user: CurrentUser, db: DbDep) -> list[dict[str, Any]]:
+        return [actions.view(a) for a in actions.list_pending(db, user, clock())]
+
+    def answer(outcome: actions.Confirmation) -> dict[str, str]:
+        errors = {"not_found": 404, "already_decided": 409, "expired": 410, "rate_limited": 429}
+        if outcome.status in errors:
+            raise HTTPException(errors[outcome.status], outcome.status)
+        if outcome.status == "refused":
+            raise HTTPException(409, f"refused: {outcome.detail}")
+        return {"status": outcome.status}
+
+    @app.post("/actions/{action_id}/confirm")
+    def confirm(
+        action_id: str, user: CurrentUser, db: DbDep, settings: SettingsDep
+    ) -> dict[str, str]:
+        return answer(actions.confirm(db, settings, user, action_id, clock()))
+
+    @app.post("/actions/{action_id}/cancel")
+    def cancel(action_id: str, user: CurrentUser, db: DbDep) -> dict[str, str]:
+        return answer(actions.cancel(db, user, action_id, clock()))
 
     @app.get("/admin/audit")
     def audit(admin: AdminUser, db: DbDep) -> list[dict[str, Any]]:
@@ -180,7 +216,7 @@ def create_app(settings: Settings | None = None, provider: LLMProvider | None = 
     def decide(
         approval_id: int, body: ApprovalDecision, admin: AdminUser, db: DbDep
     ) -> dict[str, str]:
-        status = policy.decide_approval(db, admin, approval_id, body.approve)
+        status = policy.decide_approval(db, admin, approval_id, body.approve, clock())
         if status == "not_found":
             raise HTTPException(404, "No such approval")
         if status not in ("approved", "rejected"):

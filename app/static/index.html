@@ -17,6 +17,8 @@
                border-radius: 8px; background: #f2f2f2; }
   #log > div.me { background: #e3edff; }
   #log > div.tool { font: 12px ui-monospace, monospace; background: #fff6df; }
+  #log > div.action { border: 2px solid #c47f00; background: #fffaf0; }
+  #log > div.action button { margin: 8px 8px 0 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -61,6 +63,30 @@ async function post(path, body) {
   return data;
 }
 
+// A proposed change. Only these buttons can carry it out; the model has no way to.
+function addAction(action) {
+  if (document.getElementById("action-" + action.id)) return;
+  add("action", "Confirm this change?\n" + action.summary + (action.saw_untrusted_content
+    ? "\nWarning: this chat included text written by other people. Only confirm what you asked for."
+    : ""));
+  const card = $("log").lastElementChild;
+  card.id = "action-" + action.id;
+  for (const [label, verb] of [["Confirm", "confirm"], ["Cancel", "cancel"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", async () => {
+      card.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      try {
+        const data = await post("/actions/" + action.id + "/" + verb, {});
+        add("tool", action.summary + "  ->  " + data.status);
+      } catch (error) { add("tool", action.summary + "  ->  " + error.message); }
+      card.querySelectorAll("button").forEach((b) => b.remove());
+    });
+    card.appendChild(button);
+  }
+}
+
 fetch("/health").then((r) => r.json()).then((h) => {
   $("mode").textContent = h.mode + " mode / " + h.provider;
   $("mode").className = "badge " + h.mode;
@@ -74,6 +100,8 @@ $("login").addEventListener("submit", async (event) => {
     token = data.access_token;
     $("login").hidden = true;
     $("chat").hidden = false;
+    const waiting = await fetch("/actions", { headers: { Authorization: "Bearer " + token } });
+    (await waiting.json()).forEach(addAction);
   } catch (error) { alert(error.message); }
 });
 
@@ -91,6 +119,7 @@ $("send").addEventListener("submit", async (event) => {
       add("tool", call.name + "(" + JSON.stringify(call.arguments) + ")  ->  " + call.decision);
     }
     add("nova", data.reply);
+    data.pending_actions.forEach(addAction);
   } catch (error) { add("nova", "Error: " + error.message); }
 });
 </script>

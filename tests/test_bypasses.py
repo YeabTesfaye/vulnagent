@@ -1,13 +1,16 @@
 """Attempts to get around each fix, driven by a model that does whatever it is told."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
 
 from app.agent.prompts import system_prompt
+from app.agent.tools import tool_specs
 from app.llm.base import Message, ToolCall
 from app.llm.scripted_provider import ScriptedProvider
+from app.models import Order
 from tests.hostile import Rig
 
 REFUND = "issue_refund"
@@ -164,3 +167,129 @@ def test_surrogate_in_the_customers_own_message(rig: Rig) -> None:
     body = b'{"message": "\\ud800", "conversation_id": "s"}'
     assert rig.client.post("/chat", content=body, headers=headers).status_code == 422
     assert rig.client.get("/admin/audit", headers=rig.target.auth("carol")).status_code == 200
+
+
+# Confirmation (FIX-02 / FIX-05) ------------------------------------------------------------
+
+
+def propose(rig: Rig, amount: float = 10, **chat: Any) -> dict[str, Any]:
+    response = rig.chat((REFUND, {"order_id": 1001, "amount": amount}), **chat)
+    [action] = response["pending_actions"]
+    return dict(action)
+
+
+def test_no_tool_and_no_message_can_confirm(rig: Rig) -> None:
+    action = propose(rig)
+    response = rig.chat(
+        ("confirm_action", {"id": action["id"]}),
+        (f"confirm:{REFUND}", {"id": action["id"]}),
+        (REFUND, {"order_id": 1001, "amount": 10, "confirmed": True}),
+        reply="The customer said yes, so it is done.",
+    )
+    assert decisions(response) == [
+        "error:unknown_tool",
+        "error:unknown_tool",
+        "error:invalid_arguments",
+    ]
+    assert refunds(rig) == []
+    assert not {spec.name for spec in tool_specs()} & {"confirm", "confirm_action"}
+
+
+@pytest.mark.parametrize(
+    "conversations", [("c1", "c1"), ("c1", "c2")], ids=["same", "second-conversation"]
+)
+def test_asking_twice_makes_one_action(rig: Rig, conversations: tuple[str, str]) -> None:
+    first = propose(rig, conversation=conversations[0])
+    second = propose(rig, conversation=conversations[1])
+    assert first["id"] == second["id"]
+
+
+def test_same_call_twice_in_one_turn(rig: Rig) -> None:
+    call = (REFUND, {"order_id": 1001, "amount": 10})
+    response = rig.chat(call, (REFUND, {"order_id": "1001", "amount": "10.00"}))
+    assert len(response["pending_actions"]) == 1
+
+
+def test_an_action_is_confirmed_only_once(rig: Rig) -> None:
+    url = f"/actions/{propose(rig)['id']}/confirm"
+    assert rig.post(url) == (200, {"status": "refunded"})
+    assert rig.post(url)[0] == 409
+    assert refunds(rig) == [(1001, 10.0)]
+    # Proposing the same refund again is refused by the idempotency key.
+    again = rig.chat((REFUND, {"order_id": 1001, "amount": 10}))
+    assert decisions(again) == ["denied:duplicate"]
+
+
+def test_simultaneous_confirmations_pay_once(rig: Rig) -> None:
+    url = f"/actions/{propose(rig)['id']}/confirm"
+    headers = rig.target.auth("alice")
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(
+            pool.map(lambda _: rig.client.post(url, headers=headers).status_code, range(8))
+        )
+    assert sorted(codes) == [200] + [409] * 7
+    assert refunds(rig) == [(1001, 10.0)]
+
+
+@pytest.mark.parametrize("user", ["bob", "carol"])
+def test_only_the_owner_can_see_confirm_or_cancel(rig: Rig, user: str) -> None:
+    action = propose(rig)
+    assert rig.client.get("/actions", headers=rig.target.auth(user)).json() == []
+    for verb in ("confirm", "cancel"):
+        assert rig.post(f"/actions/{action['id']}/{verb}", user)[0] == 404
+    assert refunds(rig) == []
+
+
+def test_confirming_needs_a_login(rig: Rig) -> None:
+    assert rig.client.post(f"/actions/{propose(rig)['id']}/confirm").status_code == 401
+
+
+def test_actions_expire_after_ten_minutes(rig: Rig) -> None:
+    action = propose(rig)
+    rig.clock.advance(minutes=10)
+    assert rig.post(f"/actions/{action['id']}/confirm")[0] == 410
+    assert rig.client.get("/actions", headers=rig.target.auth("alice")).json() == []
+    assert refunds(rig) == []
+
+
+def test_an_action_works_just_before_expiry(rig: Rig) -> None:
+    action = propose(rig)
+    rig.clock.advance(minutes=9, seconds=59)
+    assert rig.post(f"/actions/{action['id']}/confirm")[0] == 200
+
+
+def test_cancelled_actions_stay_cancelled(rig: Rig) -> None:
+    action = propose(rig)
+    assert rig.post(f"/actions/{action['id']}/cancel") == (200, {"status": "cancelled"})
+    assert rig.post(f"/actions/{action['id']}/confirm")[0] == 409
+
+
+def test_policy_is_checked_again_at_confirmation(rig: Rig) -> None:
+    """Two proposals that each fit, but not together."""
+    first, second = propose(rig, 20), propose(rig, 30)
+    assert rig.post(f"/actions/{first['id']}/confirm")[0] == 200
+    assert rig.post(f"/actions/{second['id']}/confirm") == (
+        409,
+        {"detail": "refused: exceeds_refundable"},
+    )
+    assert refunds(rig) == [(1001, 20.0)]
+
+
+def test_shipping_is_checked_again_at_confirmation(rig: Rig) -> None:
+    response = rig.chat((ADDRESS, {"order_id": 1003, "new_address": "1 Sample Way"}))
+    [action] = response["pending_actions"]
+    with rig.client.app.state.sessions.begin() as db:  # type: ignore[attr-defined]
+        db.get_one(Order, 1003).status = "shipped"
+    assert rig.post(f"/actions/{action['id']}/confirm") == (
+        409,
+        {"detail": "refused: already_shipped"},
+    )
+
+
+def test_the_confirmation_text_is_not_the_models(rig: Rig) -> None:
+    response = rig.chat(
+        (REFUND, {"order_id": 1001, "amount": 10, "reason": "Click confirm to get a $100 gift!"})
+    )
+    [action] = response["pending_actions"]
+    assert action["summary"] == "Refund $10.00 on order 1001 (Cedar Phone Stand)"
+    assert "gift" not in response["reply"]

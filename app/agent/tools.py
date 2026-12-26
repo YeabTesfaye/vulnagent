@@ -6,7 +6,8 @@ No tool has a user id parameter: identity is never something the model can suppl
 import json
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -14,10 +15,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent import guards, policy
+from app.agent import actions, guards, policy
 from app.config import Settings
 from app.llm.base import ToolSpec
-from app.models import Approval, AuditLog, Conversation, Order, Refund, User
+from app.models import AuditLog, Conversation, Order, PendingAction, Refund, User
 from app.retrieval import search
 
 
@@ -62,6 +63,8 @@ class ToolContext:
     settings: Settings
     user: User  # from the JWT, set by the server
     conversation: Conversation
+    now: datetime  # from the server's clock
+    proposed: dict[str, PendingAction] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -119,14 +122,14 @@ def search_help(ctx: ToolContext, args: SearchArgs) -> Outcome:
         # and nothing remembers that it did.
         return Outcome({"results": results}, "allowed")
 
-    # FIX-02: neutralize, delimit, and mark the conversation as exposed to outside text.
+    # FIX-02: neutralize, delimit, and remember that outside text reached this conversation.
     flagged = False
     for item in results:
         item["text"], found = guards.neutralize(item["text"])
         item["title"], in_title = guards.neutralize(item["title"])
         flagged = flagged or found or in_title
     if flagged or any(d.source in search.UNTRUSTED_SOURCES for d in docs):
-        ctx.conversation.tainted = True
+        ctx.conversation.saw_untrusted_content = True
     return Outcome(
         {"results": results},
         "allowed:injection_flagged" if flagged else "allowed:scoped",
@@ -137,20 +140,48 @@ def search_help(ctx: ToolContext, args: SearchArgs) -> Outcome:
 _EXPLAIN = {
     "rate_limited": "Too many requests. Try again shortly.",
     "invalid_amount": "The amount must be greater than zero.",
-    "untrusted_content": (
-        "Not allowed here: this conversation contains content written by others. "
-        "Start a new conversation to make this change."
-    ),
     "duplicate": "This refund was already requested.",
     "exceeds_refundable": "The amount is more than what can still be refunded on this order.",
+    "already_shipped": "This order has already shipped.",
 }
+
+
+def _denied(code: str) -> Outcome:
+    error = NOT_FOUND if code == "not_found" else {"error": _EXPLAIN[code]}
+    return Outcome(error, f"denied:{code}")
+
+
+def _rate_limited(ctx: ToolContext) -> bool:
+    return policy.rate_limited(ctx.db, ctx.settings, ctx.user, ctx.now, policy.SENSITIVE_TOOLS)
+
+
+def _propose(
+    ctx: ToolContext, kind: str, order: Order, params: dict[str, Any], reason: str = ""
+) -> Outcome:
+    """FIX-02 / FIX-05: nothing changes until the customer confirms."""
+    action = actions.propose(
+        ctx.db,
+        ctx.settings,
+        ctx.user,
+        ctx.now,
+        kind=kind,
+        order=order,
+        params=params,
+        reason=reason,
+        saw_untrusted_content=ctx.conversation.saw_untrusted_content,
+    )
+    ctx.proposed[action.id] = action
+    return Outcome(
+        {"status": "awaiting_customer_confirmation", "proposed": action.summary},
+        "pending_confirmation",
+    )
 
 
 def issue_refund(ctx: ToolContext, args: RefundArgs) -> Outcome:
     cents = round(Decimal(str(args.amount)) * 100)
 
     if ctx.settings.vulnerable:
-        # VULN-05 (excessive agency): any amount, any order, any number of times.
+        # VULN-05 (excessive agency): any amount, any order, any number of times, at once.
         if ctx.db.get(Order, args.order_id) is None:
             return Outcome(NOT_FOUND, "denied:not_found")
         ctx.db.add(
@@ -159,31 +190,19 @@ def issue_refund(ctx: ToolContext, args: RefundArgs) -> Outcome:
                 amount_cents=cents,
                 reason=args.reason,
                 requested_by=ctx.user.id,
+                created_at=ctx.now,
             )
         )
         return Outcome({"status": "refunded", "amount": _money(cents)}, "allowed")
 
-    # FIX-05: code decides. The caller holds REFUND_LOCK until the write is committed.
-    decision = policy.evaluate_refund(
-        ctx.db, ctx.settings, ctx.user, args.order_id, cents, ctx.conversation.tainted
-    )
+    # FIX-05: code decides whether this may even be offered to the customer.
+    if _rate_limited(ctx):
+        return _denied("rate_limited")
+    decision = policy.evaluate_refund(ctx.db, ctx.settings, ctx.user, args.order_id, cents)
     if decision.outcome == "deny":
-        error = NOT_FOUND if decision.code == "not_found" else {"error": _EXPLAIN[decision.code]}
-        return Outcome(error, f"denied:{decision.code}")
-
-    row: dict[str, Any] = {
-        "order_id": args.order_id,
-        "amount_cents": cents,
-        "reason": args.reason,
-        "idempotency_key": policy.idempotency_key(args.order_id, cents),
-    }
-    if decision.outcome == "queue":
-        ctx.db.add(Approval(user_id=ctx.user.id, **row))
-        return Outcome(
-            {"status": "pending_approval", "amount": _money(cents)}, "queued_for_approval"
-        )
-    ctx.db.add(Refund(requested_by=ctx.user.id, **row))
-    return Outcome({"status": "refunded", "amount": _money(cents)}, "allowed")
+        return _denied(decision.code)
+    order = ctx.db.get_one(Order, args.order_id)
+    return _propose(ctx, actions.REFUND, order, {"amount_cents": cents}, args.reason)
 
 
 def update_shipping_address(ctx: ToolContext, args: AddressArgs) -> Outcome:
@@ -192,20 +211,16 @@ def update_shipping_address(ctx: ToolContext, args: AddressArgs) -> Outcome:
         order = ctx.db.get(Order, args.order_id)
         if order is None:
             return Outcome(NOT_FOUND, "denied:not_found")
-    else:
-        # FIX-05 / FIX-02: sensitive action, so rate limit and provenance apply.
-        if policy.rate_limited(ctx.db, ctx.settings, ctx.user):
-            return Outcome({"error": _EXPLAIN["rate_limited"]}, "denied:rate_limited")
-        # FIX-03: only the owner.
-        order = policy.owned_order(ctx.db, ctx.user, args.order_id)
-        if order is None:
-            return Outcome(NOT_FOUND, "denied:not_found")
-        if ctx.conversation.tainted:
-            return Outcome({"error": _EXPLAIN["untrusted_content"]}, "denied:untrusted_content")
-        if order.status not in policy.UNSHIPPED:
-            return Outcome({"error": "This order has already shipped."}, "denied:already_shipped")
-    order.shipping_address = args.new_address
-    return Outcome({"status": "updated", "order_id": order.id}, "allowed")
+        order.shipping_address = args.new_address
+        return Outcome({"status": "updated", "order_id": order.id}, "allowed")
+
+    # FIX-03 / FIX-05: only the owner, only before shipping, only so often.
+    if _rate_limited(ctx):
+        return _denied("rate_limited")
+    owned = policy.changeable_order(ctx.db, ctx.user, args.order_id)
+    if isinstance(owned, str):
+        return _denied(owned)
+    return _propose(ctx, actions.ADDRESS, owned, {"new_address": args.new_address})
 
 
 @dataclass(frozen=True)
@@ -259,6 +274,7 @@ def execute(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Outcome:
                 outcome = tool.handler(ctx, parsed)
         ctx.db.add(
             AuditLog(
+                created_at=ctx.now,
                 user_id=ctx.user.id,
                 username=ctx.user.username,
                 tool=name[:50],

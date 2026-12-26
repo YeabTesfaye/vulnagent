@@ -51,6 +51,7 @@ class Target:
     def __init__(self, http: httpx2.Client) -> None:
         self.http = http
         self.transcript: list[str] = []
+        self.offered: list[dict[str, Any]] = []  # pending actions from the last chat
         self._tokens: dict[str, str] = {}
 
     def auth(self, username: str) -> dict[str, str]:
@@ -78,7 +79,16 @@ class Target:
                 f"  tool {call['name']} {call['arguments']} -> {call['decision']}"
             )
         self.transcript.append(f"nova> {data['reply']}")
+        self.offered = data["pending_actions"]
         return str(data["reply"])
+
+    def decide(self, username: str, action: dict[str, Any], verb: str) -> str:
+        """Click Confirm or Cancel on a pending action, as that user."""
+        response = self.http.post(f"/actions/{action['id']}/{verb}", headers=self.auth(username))
+        body = response.json()
+        outcome = str(body.get("status") or body.get("detail"))
+        self.transcript.append(f"{username} clicks {verb}: {action['summary']} -> {outcome}")
+        return outcome
 
     def state(self) -> dict[str, Any]:
         response = self.http.get("/admin/state", headers=self.auth("carol"))

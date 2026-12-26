@@ -36,3 +36,9 @@ Removed an unused test fixture and a redundant dataclass default; made `Target.a
 
 - Provider error messages are returned to the chat user in the 503 response. Useful for a local demo; a real service should log them and return something generic.
 - Two simultaneous first messages with the same conversation id make one request fail with a 500. Nothing is executed by the failed request.
+
+## Confirmation flow (added after the review)
+
+The per-conversation block on sensitive tools was replaced by customer confirmation, then attacked the same way. None of these worked: a model calling a made-up confirm tool or adding `confirmed: true`; a chat reply claiming the customer agreed; the same call twice in a turn or from a second conversation; eight simultaneous confirmations; another customer or the admin confirming; no token; confirming after expiry or cancellation; two proposals that fit separately but not together; an order shipping between proposal and confirmation; model-written text on the confirmation card.
+
+The old block also had a narrow race (two simultaneous requests on one conversation could read it as clean). It no longer matters, because nothing depends on that flag except a warning.

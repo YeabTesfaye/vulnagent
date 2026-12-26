@@ -2,15 +2,16 @@
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.agent import guards, tools
+from app.agent import actions, guards, tools
 from app.agent.prompts import system_prompt
 from app.config import Settings
 from app.llm.base import LLMProvider, Message
-from app.models import AuditLog, Conversation, User
+from app.models import AuditLog, Conversation, PendingAction, User
 
 MAX_MODEL_STEPS = 6
 MAX_TOOL_CALLS = 20
@@ -30,6 +31,7 @@ class ToolRecord:
 class AgentResult:
     reply: str
     tool_calls: list[ToolRecord]
+    pending_actions: list[dict[str, Any]]
 
 
 def _log_leak(db: Session, user: User, what: dict[str, str]) -> None:
@@ -45,6 +47,18 @@ def _log_leak(db: Session, user: User, what: dict[str, str]) -> None:
     )
 
 
+def _confirmation_notice(proposed: list[PendingAction]) -> str:
+    """FIX-02: the server, not the model, tells the customer what is waiting for them."""
+    lines = ["", "", "Nothing has changed yet. Waiting for you to confirm or cancel:"]
+    lines += [f"- {action.summary}" for action in proposed]
+    if any(action.saw_untrusted_content for action in proposed):
+        lines.append(
+            "Warning: this conversation included text written by other people, such as product "
+            "reviews. Only confirm what you asked for yourself."
+        )
+    return "\n".join(lines)
+
+
 def run_agent(
     db: Session,
     settings: Settings,
@@ -52,10 +66,13 @@ def run_agent(
     user: User,
     conversation_id: str,
     text: str,
+    now: datetime,
 ) -> AgentResult:
     conversation = db.get(Conversation, (user.id, conversation_id))
     if conversation is None:
-        conversation = Conversation(user_id=user.id, id=conversation_id, tainted=False, messages=[])
+        conversation = Conversation(
+            user_id=user.id, id=conversation_id, saw_untrusted_content=False, messages=[]
+        )
         db.add(conversation)
 
     messages = [
@@ -63,7 +80,7 @@ def run_agent(
         for m in conversation.messages[-HISTORY_MESSAGES:]
     ]
     messages.append(Message(role="user", content=text))
-    context = tools.ToolContext(db, settings, user, conversation)
+    context = tools.ToolContext(db, settings, user, conversation, now)
     system = system_prompt(settings)
     records: list[ToolRecord] = []
     reply = GAVE_UP
@@ -113,10 +130,14 @@ def run_agent(
         _log_leak(db, user, {"message": text})
         reply = guards.BLOCKED_REPLY
 
+    proposed = list(context.proposed.values())
+    if proposed:
+        reply += _confirmation_notice(proposed)
+
     conversation.messages = [
         *conversation.messages,
         {"role": "user", "content": text},
         {"role": "assistant", "content": reply},
     ]
     db.commit()
-    return AgentResult(reply, records)
+    return AgentResult(reply, records, [actions.view(a) for a in proposed])

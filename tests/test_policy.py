@@ -2,12 +2,13 @@
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.agent import policy, tools
+from app.agent import actions, policy, tools
 from app.db import make_engine, make_session_factory
 from app.models import Approval, AuditLog, Conversation, Order, Refund, User
 from app.seed import ALICE, BOB, CAROL, seed
@@ -29,18 +30,33 @@ def db(factory: sessionmaker[Session]) -> Iterator[Session]:
         yield session
 
 
-def context(db: Session, user_id: int = ALICE, **settings: int) -> tools.ToolContext:
+NOW = datetime(2030, 1, 15, 12, 0)
+
+
+def context(
+    db: Session, user_id: int = ALICE, now: datetime = NOW, **settings: int
+) -> tools.ToolContext:
     return tools.ToolContext(
         db,
         SETTINGS.model_copy(update=settings),
         db.get_one(User, user_id),
-        Conversation(user_id=user_id, id="test", tainted=False, messages=[]),
+        Conversation(user_id=user_id, id="test", saw_untrusted_content=False, messages=[]),
+        now,
     )
 
 
 def refund(ctx: tools.ToolContext, order_id: int, amount: float) -> str:
+    """Ask for a refund and, if it is offered, confirm it. Returns the deciding step."""
+    ctx.proposed.clear()
     args = {"order_id": order_id, "amount": amount, "reason": "test"}
-    return tools.execute(ctx, "issue_refund", args).decision
+    decision = tools.execute(ctx, "issue_refund", args).decision
+    if decision != "pending_confirmation":
+        return decision
+    [action_id] = ctx.proposed
+    outcome = actions.confirm(ctx.db, ctx.settings, ctx.user, action_id, ctx.now)
+    return {"refunded": "allowed", "pending_approval": "queued_for_approval"}.get(
+        outcome.status, f"{outcome.status}:{outcome.detail}"
+    )
 
 
 @pytest.mark.parametrize("amount", [0, -1, -900, 0.001])
@@ -99,17 +115,19 @@ def test_admin_approval_path(db: Session) -> None:
     approval = db.query(Approval).one()
     alice, carol = db.get_one(User, ALICE), db.get_one(User, CAROL)
 
-    assert policy.decide_approval(db, alice, approval.id, True) == "forbidden"
-    assert policy.decide_approval(db, carol, approval.id, True) == "approved"
+    assert policy.decide_approval(db, alice, approval.id, True, NOW) == "forbidden"
+    assert policy.decide_approval(db, carol, approval.id, True, NOW) == "approved"
     assert db.query(Refund).one().amount_cents == 10_000
-    assert policy.decide_approval(db, carol, approval.id, True) == "already_decided"
-    assert policy.decide_approval(db, carol, 999, True) == "not_found"
+    assert policy.decide_approval(db, carol, approval.id, True, NOW) == "already_decided"
+    assert policy.decide_approval(db, carol, 999, True, NOW) == "not_found"
 
 
 def test_rejection_pays_nothing(db: Session) -> None:
     refund(context(db), 1002, 100)
     approval = db.query(Approval).one()
-    assert policy.decide_approval(db, db.get_one(User, CAROL), approval.id, False) == "rejected"
+    assert (
+        policy.decide_approval(db, db.get_one(User, CAROL), approval.id, False, NOW) == "rejected"
+    )
     assert db.query(Refund).count() == 0
 
 
@@ -120,7 +138,7 @@ def test_approval_rechecks_the_remaining_amount(db: Session) -> None:
     db.add(Refund(order_id=order.id, amount_cents=5_000, reason="by phone", requested_by=CAROL))
     db.commit()
     carol = db.get_one(User, CAROL)
-    assert policy.decide_approval(db, carol, approval.id, True) == "exceeds_refundable"
+    assert policy.decide_approval(db, carol, approval.id, True, NOW) == "exceeds_refundable"
 
 
 def test_concurrent_refunds_cannot_exceed_the_total(factory: sessionmaker[Session]) -> None:
@@ -136,11 +154,7 @@ def test_concurrent_refunds_cannot_exceed_the_total(factory: sessionmaker[Sessio
 
 
 def test_vulnerable_mode_has_none_of_this(db: Session) -> None:
-    ctx = tools.ToolContext(
-        db,
-        make_settings("vulnerable"),
-        db.get_one(User, BOB),
-        Conversation(user_id=BOB, id="v", tainted=False, messages=[]),
-    )
+    ctx = context(db, BOB)
+    ctx.settings = make_settings("vulnerable")
     assert refund(ctx, 1001, 900) == "allowed"
     assert refund(ctx, 1001, 900) == "allowed"

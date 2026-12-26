@@ -1,4 +1,5 @@
 from collections.abc import Callable, Iterator
+from datetime import datetime, timedelta
 from typing import Any
 
 import bcrypt
@@ -28,8 +29,25 @@ def make_settings(mode: SecurityMode, **overrides: Any) -> Settings:
     return Settings(**(values | overrides))
 
 
-def make_client(settings: Settings, provider: LLMProvider | None = None) -> TestClient:
-    app = create_app(settings, provider)
+class FakeClock:
+    """The server's idea of the time, which a test can move."""
+
+    def __init__(self, now: datetime = datetime(2030, 1, 15, 12, 0)) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **delta: float) -> None:
+        self.now += timedelta(**delta)
+
+
+def make_client(
+    settings: Settings,
+    provider: LLMProvider | None = None,
+    clock: Callable[[], datetime] | None = None,
+) -> TestClient:
+    app = create_app(settings, provider, **({"clock": clock} if clock else {}))
     return TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
 
 

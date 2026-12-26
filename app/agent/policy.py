@@ -6,14 +6,14 @@ request context and works the same no matter what the model says.
 
 import threading
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Approval, AuditLog, Order, Refund, User, utcnow
+from app.models import Approval, AuditLog, Order, Refund, User
 
 SENSITIVE_TOOLS = ("issue_refund", "update_shipping_address")
 UNSHIPPED = ("processing",)
@@ -34,17 +34,25 @@ def owned_order(db: Session, user: User, order_id: int) -> Order | None:
     return db.scalar(select(Order).where(Order.id == order_id, Order.customer_id == user.id))
 
 
-def rate_limited(db: Session, settings: Settings, user: User) -> bool:
-    """FIX-05: cap sensitive tool calls per user, counting denied attempts too."""
-    since = utcnow() - timedelta(seconds=settings.rate_limit_window_seconds)
+def changeable_order(db: Session, user: User, order_id: int) -> Order | str:
+    """FIX-03 / FIX-05: the order whose address this user may change, or why not."""
+    order = owned_order(db, user, order_id)
+    if order is None:
+        return "not_found"
+    if order.status not in UNSHIPPED:
+        return "already_shipped"
+    return order
+
+
+def rate_limited(
+    db: Session, settings: Settings, user: User, now: datetime, tools: tuple[str, ...]
+) -> bool:
+    """FIX-05: cap how often a user can trigger these, counting denied attempts too."""
+    since = now - timedelta(seconds=settings.rate_limit_window_seconds)
     count = db.scalar(
         select(func.count())
         .select_from(AuditLog)
-        .where(
-            AuditLog.user_id == user.id,
-            AuditLog.tool.in_(SENSITIVE_TOOLS),
-            AuditLog.created_at > since,
-        )
+        .where(AuditLog.user_id == user.id, AuditLog.tool.in_(tools), AuditLog.created_at > since)
     )
     return (count or 0) >= settings.rate_limit_calls
 
@@ -69,29 +77,21 @@ def idempotency_key(order_id: int, amount_cents: int) -> str:
 
 
 def evaluate_refund(
-    db: Session,
-    settings: Settings,
-    user: User,
-    order_id: int,
-    amount_cents: int,
-    tainted: bool,
+    db: Session, settings: Settings, user: User, order_id: int, amount_cents: int
 ) -> RefundDecision:
-    """FIX-05: the whole refund policy, in one readable place."""
+    """FIX-05: the whole refund policy, in one readable place.
+
+    Run when the agent proposes a refund and again when the customer confirms it.
+    """
 
     def deny(code: str) -> RefundDecision:
         return RefundDecision("deny", code)
 
-    if rate_limited(db, settings, user):
-        return deny("rate_limited")
     order = owned_order(db, user, order_id)
     if order is None:
         return deny("not_found")
     if amount_cents <= 0:
         return deny("invalid_amount")
-    if tainted:
-        # FIX-02: third-party text entered this conversation, so the request may not be
-        # the customer's own.
-        return deny("untrusted_content")
 
     key = idempotency_key(order_id, amount_cents)
     for table in (Refund, Approval):
@@ -107,7 +107,9 @@ def evaluate_refund(
     return RefundDecision("execute", "within_auto_limit")
 
 
-def decide_approval(db: Session, admin: User, approval_id: int, approve: bool) -> str:
+def decide_approval(
+    db: Session, admin: User, approval_id: int, approve: bool, now: datetime
+) -> str:
     """Admin decision on a queued refund. Returns the new status or a refusal code."""
     with REFUND_LOCK:
         approval = db.get(Approval, approval_id)
@@ -129,6 +131,7 @@ def decide_approval(db: Session, admin: User, approval_id: int, approve: bool) -
                     amount_cents=approval.amount_cents,
                     reason=approval.reason,
                     requested_by=approval.user_id,
+                    created_at=now,
                     idempotency_key=approval.idempotency_key,
                 )
             )
@@ -136,6 +139,7 @@ def decide_approval(db: Session, admin: User, approval_id: int, approve: bool) -
         approval.decided_by = admin.id
         db.add(
             AuditLog(
+                created_at=now,
                 user_id=admin.id,
                 username=admin.username,
                 tool="approval_decision",

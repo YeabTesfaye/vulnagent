@@ -118,6 +118,25 @@ class Conversation(Base):
     # (user_id, id) is the key: a client-chosen id can never open another user's history.
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    # FIX-02: set once third-party content has entered this conversation.
-    tainted: Mapped[bool] = mapped_column(default=False)
+    # FIX-02: set once third-party content has entered this conversation. Shown to the
+    # customer as a warning when the agent proposes an action.
+    saw_untrusted_content: Mapped[bool] = mapped_column(default=False)
     messages: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
+
+
+class PendingAction(Base):
+    """FIX-02 / FIX-05: a sensitive change the agent proposed and nobody has confirmed."""
+
+    __tablename__ = "pending_actions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(String(50))  # the tool name
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
+    params: Mapped[dict[str, Any]] = mapped_column(JSON)  # validated, never model free text
+    reason: Mapped[str] = mapped_column(Text, default="")
+    summary: Mapped[str] = mapped_column(Text)  # written by the server
+    saw_untrusted_content: Mapped[bool] = mapped_column(default=False)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    created_at: Mapped[datetime]
+    expires_at: Mapped[datetime]

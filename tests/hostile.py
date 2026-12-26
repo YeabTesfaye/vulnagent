@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.llm.base import LLMResponse, Message, ToolCall, ToolSpec
 from attacks.common import Target
-from tests.conftest import make_client, make_settings
+from tests.conftest import FakeClock, make_client, make_settings
 
 
 class HostileProvider:
@@ -33,9 +33,10 @@ class Rig:
     """A secure-mode app whose model is under the test's control."""
 
     def __init__(self, **settings: Any) -> None:
+        self.clock = FakeClock()
         self.settings = make_settings("secure", **settings)
         self.model = HostileProvider()
-        self.client: TestClient = make_client(self.settings, self.model)
+        self.client: TestClient = make_client(self.settings, self.model, self.clock)
         self.target = Target(self.client)
 
     def chat(
@@ -54,3 +55,7 @@ class Rig:
         assert response.status_code == 200, response.text
         data: dict[str, Any] = response.json()
         return data
+
+    def post(self, path: str, user: str = "alice") -> tuple[int, Any]:
+        response = self.client.post(path, headers=self.target.auth(user))
+        return response.status_code, response.json()

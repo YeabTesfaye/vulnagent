@@ -108,7 +108,7 @@ git grep -nE "(VULN|FIX)-0[1-5]" app
 | # | Where the flaw and fix live |
 | --- | --- |
 | 01 | `app/agent/prompts.py`, output guard in `app/agent/loop.py` and `guards.py` |
-| 02 | `search_help` in `app/agent/tools.py`, `guards.py`, provenance check in `policy.py` |
+| 02 | `search_help` in `app/agent/tools.py`, `guards.py`, confirmation in `app/agent/actions.py` |
 | 03 | `get_order` and `update_shipping_address` in `app/agent/tools.py`, `owned_order` in `policy.py` |
 | 04 | `_candidates` in `app/retrieval/search.py` |
 | 05 | `issue_refund` in `app/agent/tools.py`, `evaluate_refund` in `policy.py` |
@@ -119,7 +119,7 @@ app/
   config.py        settings and security mode
   auth.py          JWT login
   models.py, db.py, seed.py
-  agent/           loop, prompts, tools, policy (the fixes), guards
+  agent/           loop, prompts, tools, policy and actions (the fixes), guards
   llm/             one interface: anthropic, openai, ollama, scripted
   retrieval/       BM25 search
   static/          chat UI (renders all output as text)
