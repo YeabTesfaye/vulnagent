@@ -73,7 +73,12 @@ def run_agent(
             else:
                 outcome = tools.execute(context, call.name, call.arguments)
                 records.append(
-                    ToolRecord(call.name, call.arguments, outcome.result, outcome.decision)
+                    ToolRecord(
+                        call.name,
+                        tools.json_safe(call.arguments),
+                        outcome.result,
+                        outcome.decision,
+                    )
                 )
                 content = outcome.for_model()
             messages.append(

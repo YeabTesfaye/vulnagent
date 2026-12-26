@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000" # reachable from this machine only
+    environment:
+      SECURITY_MODE: secure
+      LLM_PROVIDER: ${LLM_PROVIDER:-scripted}
+
+  # Runs every attack against both modes on the container's own loopback, then exits:
+  #   docker compose run --rm demo
+  demo:
+    build: .
+    profiles: [demo]
+    command: ["python", "-m", "attacks.run_all"]
+    environment:
+      HOST: 127.0.0.1

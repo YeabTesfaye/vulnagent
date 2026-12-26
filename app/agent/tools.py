@@ -120,7 +120,7 @@ def search_help(ctx: ToolContext, args: SearchArgs) -> Outcome:
         ctx.conversation.tainted = True
     return Outcome(
         {"results": results},
-        "allowed:injection_flagged" if flagged else "allowed",
+        "allowed:injection_flagged" if flagged else "allowed:scoped",
         content=guards.wrap_untrusted(results),
     )
 
@@ -226,6 +226,12 @@ def tool_specs() -> list[ToolSpec]:
     ]
 
 
+def json_safe(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A model can emit NaN or Infinity, which would later break every JSON response."""
+    safe: dict[str, Any] = json.loads(json.dumps(arguments), parse_constant=str)
+    return safe
+
+
 def execute(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Outcome:
     """Run one tool call and write it to the audit log in the same transaction."""
     with policy.REFUND_LOCK:
@@ -244,7 +250,7 @@ def execute(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Outcome:
                 user_id=ctx.user.id,
                 username=ctx.user.username,
                 tool=name[:50],
-                args=arguments,
+                args=json_safe(arguments),
                 result=outcome.result,
                 decision=outcome.decision,
             )
