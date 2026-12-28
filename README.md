@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/YeabTesfaye/vulnagent/actions/workflows/ci.yml/badge.svg)](https://github.com/YeabTesfaye/vulnagent/actions/workflows/ci.yml)
 
-**An AI support agent with five planted security flaws, each one exploited by a script and then fixed in code.** Prompt injection can make it pay out refunds; this repo shows how, and what limits the damage.
+**An AI support agent with five planted security flaws, each one exploited by a script and then defended in code.** Prompt injection can make it pay out refunds; this repo shows how, and what limits the damage.
 
 ![A planted product review makes the agent refund every order; in secure mode it can only propose refunds, and the customer cancels them](docs/evidence/demo.gif)
 
