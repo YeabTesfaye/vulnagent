@@ -23,7 +23,7 @@ def _free_port() -> int:
 
 
 @contextmanager
-def running_app(mode: str, provider: str) -> Iterator[str]:
+def running_app(mode: str, provider: str, log_to: list[str] | None = None) -> Iterator[str]:
     port = _free_port()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = os.environ | {
@@ -55,3 +55,5 @@ def running_app(mode: str, provider: str) -> Iterator[str]:
             finally:
                 process.terminate()
                 process.wait(timeout=30)
+                if log_to is not None:
+                    log_to.extend(log_path.read_text(errors="replace").splitlines())

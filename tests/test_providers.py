@@ -163,3 +163,21 @@ def test_ollama_not_running_explains_how_to_set_it_up() -> None:
     with pytest.raises(LLMError, match=r"ollama pull qwen2\.5:7b"):
         provider.complete("s", USER, [])
     assert not is_reachable("http://127.0.0.1:1/v1", timeout=0.2)
+
+
+def test_ollama_sends_the_recorded_temperature() -> None:
+    handler, sent = scripted_replies(chat_reply("hi"), chat_reply("hi"))
+    url = "http://localhost:11434/v1"
+    OllamaProvider("qwen", url, client=openai_client(handler), temperature=0.8).complete(
+        "s", USER, []
+    )
+    OpenAIProvider("m", client=openai_client(handler)).complete("s", USER, [])
+    assert sent[0]["temperature"] == 0.8
+    assert "temperature" not in sent[1]
+
+
+def test_malformed_tool_call_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    bad = chat_reply(call=("delete_everything", "{}"))
+    handler, _ = scripted_replies(bad, chat_reply("Plain answer"))
+    OpenAIProvider("m", client=openai_client(handler)).complete("s", USER, tool_specs())
+    assert "malformed tool call" in caplog.text

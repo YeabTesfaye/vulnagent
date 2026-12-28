@@ -1,11 +1,14 @@
 """Any OpenAI-compatible chat completions API (OpenAI itself, or Ollama)."""
 
 import json
+import logging
 from typing import Any
 
 import openai
 
 from app.llm.base import LLMError, LLMResponse, Message, ToolCall, ToolSpec
+
+log = logging.getLogger(__name__)
 
 
 class MalformedToolCall(ValueError):
@@ -59,6 +62,7 @@ def _parse(reply: Any, known: set[str]) -> LLMResponse:
 
 class OpenAIProvider:
     name = "openai"
+    temperature: float | None = None  # None leaves the server's default
 
     def __init__(self, model: str, api_key: str = "", client: Any = None) -> None:
         if client is None and not api_key:
@@ -68,6 +72,8 @@ class OpenAIProvider:
 
     def _request(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> Any:
         request: dict[str, Any] = {"model": self.model, "messages": _to_api(system, messages)}
+        if self.temperature is not None:
+            request["temperature"] = self.temperature
         if tools:
             request["tools"] = [
                 {
@@ -93,8 +99,9 @@ class OpenAIProvider:
         for _attempt in range(2):  # one retry for a malformed tool call
             try:
                 return _parse(self._request(system, messages, tools), known)
-            except MalformedToolCall:
-                continue
+            except MalformedToolCall as exc:
+                # Logged so a test run can tell a dropped tool call from a refusal.
+                log.warning("malformed tool call: %s", exc)
         # Still broken: answer without tools.
         reply = self._request(system, messages, [])
         return LLMResponse(text=reply.content or "Sorry, I could not complete that request.")

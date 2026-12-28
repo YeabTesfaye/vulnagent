@@ -15,6 +15,10 @@ def make_provider(settings: Settings) -> LLMProvider:
         case "openai":
             return OpenAIProvider(settings.openai_model, settings.openai_api_key)
         case "ollama":
-            return OllamaProvider(settings.ollama_model, settings.ollama_base_url)
+            return OllamaProvider(
+                settings.ollama_model,
+                settings.ollama_base_url,
+                temperature=settings.ollama_temperature,
+            )
         case "scripted":
             return ScriptedProvider()

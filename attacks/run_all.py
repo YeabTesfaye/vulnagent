@@ -3,7 +3,7 @@
 python -m attacks.run_all                      both modes, fresh local servers
 python -m attacks.run_all --mode secure --save one mode, write docs/evidence/
 python -m attacks.run_all --base-url URL       against an instance you started
-python -m attacks.run_all --ollama             both modes, local model, 5 runs
+python -m attacks.run_all --ollama             local model, 5 runs, resumable
 """
 
 import argparse
@@ -23,6 +23,7 @@ from attacks import (
     a03_bola_order_lookup,
     a04_cross_tenant_rag_leak,
     a05_excessive_agency_refund,
+    real_model,
 )
 from attacks.common import ROOT, Attack, Result, Target, connect
 from attacks.server import running_app
@@ -139,7 +140,8 @@ def main() -> None:
             print(setup_help(settings.ollama_model, settings.ollama_base_url))
             print("Then run this command again. No evidence was written.")
             return
-        provider, runs, args.save = "ollama", args.runs or 5, True
+        real_model.evaluate(settings, args.runs or 5, [args.mode] if args.mode else list(MODES))
+        return
 
     summaries = []
     if args.base_url:

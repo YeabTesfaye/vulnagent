@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     ollama_model: str = "qwen2.5:7b"
     ollama_base_url: str = "http://localhost:11434/v1"
+    # Sent with every request so that recorded results state the value actually used.
+    ollama_temperature: float = 0.8
 
     alice_password: str
     bob_password: str

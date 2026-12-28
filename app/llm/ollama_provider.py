@@ -28,13 +28,16 @@ def is_reachable(base_url: str, timeout: float = 2.0) -> bool:
 class OllamaProvider(OpenAIProvider):
     name = "ollama"
 
-    def __init__(self, model: str, base_url: str, client: Any = None) -> None:
+    def __init__(
+        self, model: str, base_url: str, client: Any = None, temperature: float | None = None
+    ) -> None:
         self.base_url = base_url
         # Ollama ignores the key, but the SDK requires one.
         super().__init__(
             model,
             client=client or openai.OpenAI(base_url=base_url, api_key="ollama", max_retries=0),
         )
+        self.temperature = temperature
 
     def _explain(self, exc: openai.OpenAIError) -> LLMError:
         if isinstance(exc, openai.APIConnectionError):
