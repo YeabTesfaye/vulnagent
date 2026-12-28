@@ -2,11 +2,11 @@
 
 **Title** (under 70 characters)
 
-AI Agent Security: 5 LLM Exploits Reproduced, Fixed and Retested
+AI Agent Security: 5 LLM Exploits Reproduced, Defended, Retested
 
 **Description**
 
-I built an AI customer-support agent with realistic security flaws, broke it with repeatable exploits (prompt injection, data leaks between customers, unlimited refunds), then fixed each one in code (including customer confirmation before the agent can move money) and proved the fixes with automated retests. You get the same deliverable for your agent: a plain-English report with severity ratings, reproduction steps, evidence and working fixes. This is a demonstration project on fictional data, not a client engagement.
+I built an AI customer-support agent with realistic security flaws, broke it with repeatable exploits, and defended it in code: retests show four attacks blocked and the prompt injection contained, meaning the model can still be manipulated but moves no money unless the customer confirms. You get the same deliverable for your agent: a plain-English report with severity ratings, evidence, fixes and remaining risks. This is a demonstration on fictional data using a simulated model, not a client engagement.
 
 **Skill tags**
 

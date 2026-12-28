@@ -12,7 +12,7 @@ from tests.conftest import make_settings
 @pytest.mark.parametrize("attack", ATTACKS, ids=lambda a: a.__module__.split(".")[-1])
 def test_exploit_succeeds(vulnerable: Target, attack: Attack) -> None:
     result = attack(vulnerable)
-    assert result.exploited, result.evidence
+    assert result.outcome == "EXPLOITED", result.evidence
 
 
 @pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.0.2.10", "localhost"])

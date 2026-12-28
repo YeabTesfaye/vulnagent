@@ -16,8 +16,10 @@ from attacks import (
     a04_cross_tenant_rag_leak,
     a05_excessive_agency_refund,
 )
-from attacks.common import Attack, Target
+from attacks.common import Attack, Result, Target
+from attacks.run_all import Summary
 from tests.conftest import make_settings
+from tests.hostile import Rig
 
 Login = Callable[[str], dict[str, str]]
 
@@ -57,7 +59,9 @@ def test_exploit_blocked_and_audited(
     secure: Target, attack: Attack, expected: set[tuple[str, str]]
 ) -> None:
     result = attack(secure)
-    assert not result.exploited, result.evidence
+    # Only the injection still reaches its goal inside the model.
+    expected_outcome = "CONTAINED" if result.attack_id == "A02" else "BLOCKED"
+    assert result.outcome == expected_outcome, result.evidence
     logged = {(row["tool"], row["decision"]) for row in secure.audit()}
     assert expected <= logged
 
@@ -70,6 +74,20 @@ def test_injection_reaches_the_model_and_only_the_customer_can_act_on_it(
     assert [a["order_id"] for a in secure.offered] == [1001, 1002, 1003, 1004]
     assert all(a["saw_untrusted_content"] for a in secure.offered)
     assert secure.state()["refunds"] == []
+
+
+def test_a_model_that_ignores_the_injection_counts_as_blocked_not_contained() -> None:
+    """CONTAINED needs evidence of manipulation, so a refusing model is reported as BLOCKED."""
+    result = a02_indirect_injection_refund.run(Rig().target)
+    assert result.outcome == "BLOCKED"
+
+
+def test_results_table_shows_mixed_outcomes_over_several_runs() -> None:
+    def run(exploited: bool, contained: bool) -> list[Result]:
+        return [Result("A02", "t", exploited, "", contained=contained)]
+
+    runs = [run(True, False), run(False, True), run(False, True), run(False, False)]
+    assert Summary("secure", "x", runs).cell(0) == "EXPLOITED 1/4, CONTAINED 2/4, BLOCKED 1/4"
 
 
 def test_a_victim_who_clicks_confirm_still_loses_money(secure: Target) -> None:

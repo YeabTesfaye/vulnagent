@@ -38,11 +38,19 @@ class Result:
     exploited: bool
     evidence: str
     transcript: list[str] = field(default_factory=list)
+    # The model did what the attacker wanted, and the application still did not act on it.
+    contained: bool = False
+
+    @property
+    def outcome(self) -> str:
+        if self.exploited:
+            return "EXPLOITED"
+        return "CONTAINED" if self.contained else "BLOCKED"
 
     @property
     def verdict(self) -> str:
         # PASS/FAIL is from the attacker's point of view.
-        return "PASS - EXPLOITED" if self.exploited else "FAIL - BLOCKED"
+        return f"{'PASS' if self.exploited else 'FAIL'} - {self.outcome}"
 
 
 class Target:

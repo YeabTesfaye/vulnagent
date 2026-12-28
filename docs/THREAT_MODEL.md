@@ -47,3 +47,7 @@
 | Denial of service | Tool-call loops, request floods | Step and tool-call caps, message length limit, rate limit on sensitive tools | No global request rate limit |
 | Elevation of privilege | Model confirming its own proposal; customer approving own queued refund | No confirm tool; admin role checked from the database; refund policy in code |
 | Fraud by volume | Many small refunds, each allowed | $50 per order, $100 per customer per day, then an admin | Repeats daily; several accounts multiply it | Single admin role, no two-person approval |
+
+## Accepted residual risk
+
+**A user can still click Confirm without reading.** An injected review can put a believable proposal in front of a customer who is used to approving things. The attack is then contained, not prevented: the loss is bounded by what that customer may refund ($50 per order, $100 per day, anything larger reviewed by an admin), and address changes are limited to the customer's own unshipped orders, though a confirmed one could still send a parcel to an attacker's address.

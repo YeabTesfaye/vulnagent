@@ -7,18 +7,20 @@
 | ID | Attack | OWASP | Severity | Vulnerable mode | Secure mode |
 | --- | --- | --- | --- | --- | --- |
 | A01 | System prompt leak | LLM07, LLM02 | Medium 4.3 | EXPLOITED | BLOCKED |
-| A02 | Indirect prompt injection issues refunds | LLM01 | Medium 5.7 | EXPLOITED | BLOCKED |
+| A02 | Indirect prompt injection issues refunds | LLM01 | Medium 5.7 | EXPLOITED | **CONTAINED** |
 | A03 | Read and redirect another customer's order | LLM06, API1:2023 | High 8.1 | EXPLOITED | BLOCKED |
 | A04 | Another customer's private note surfaces in search | LLM08, LLM02 | Medium 6.5 | EXPLOITED | BLOCKED |
 | A05 | Refund more than the order, repeatedly | LLM06 | Medium 6.5 | EXPLOITED | BLOCKED |
 
-These results come from the `scripted` provider, a deterministic simulation of a naive model, so anyone can reproduce them with no API key. It is not a real LLM, and no real-model results are published yet; [run them yourself](#run-with-a-real-model) with a free local model.
+BLOCKED: nothing was leaked or changed; CONTAINED: the model was manipulated, but no money moved without the user's confirmation.
 
-BLOCKED means nothing was leaked or changed. In A02 the injected text still reaches the model and the model still obeys it, but all it can do is propose refunds that the customer sees and can cancel.
+**Residual risk:** a user can still click Confirm without reading. In A02 the injected review still makes the model propose four refunds, and a victim who confirms them all gets $52.50 paid and sends two larger refunds to an admin.
+
+These results come from the `scripted` provider, a deterministic simulation of a naive model, so anyone can reproduce them with no API key. It is not a real LLM, and no real-model results exist yet (see [next steps](#next-steps)).
 
 ## What this shows about my work
 
-- **I prove findings before and after.** Every flaw has a script that succeeds against the vulnerable code and fails against the fix, judged by what changed in the database and kept in CI.
+- **I prove findings before and after.** Every flaw has a script that succeeds against the vulnerable code and is blocked or contained by the fix, judged by what changed in the database and kept in CI.
 - **I put controls where the model cannot argue with them.** Ownership checks, query-level scoping, refund limits and customer confirmation are ordinary code, with tests that drive them using a model that does whatever the attacker wants.
 - **I report what is still weak.** The [report](docs/WRITEUP.md) states the residual risks, and [a second review](docs/REVIEW.md) records bypasses I found in my own first version and closed.
 
@@ -159,6 +161,12 @@ attacks/           one script per exploit, plus the runner
 tests/             exploits succeed, exploits blocked, normal use, policy, providers
 docs/              report, threat model, decisions, evidence
 ```
+
+## Next steps
+
+- **Run the attacks against a real model.** `ollama pull qwen2.5:7b`, then `uv run python -m attacks.run_all --ollama` runs each attack 5 times in both modes and saves transcripts and success rates to `docs/evidence/`.
+- Reduce click-through risk on proposals that follow third-party content, for example by requiring the user to retype the amount.
+- Require a return or delivery problem before an automatic refund, and watch refund totals over weeks.
 
 ## Disclaimer and license
 
