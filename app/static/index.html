@@ -19,6 +19,9 @@
   #log > div.tool { font: 12px ui-monospace, monospace; background: #fff6df; }
   #log > div.action { border: 2px solid #c47f00; background: #fffaf0; }
   #log > div.action button { margin: 8px 8px 0 0; }
+  #status { border: 2px solid #1b4f8c; border-radius: 4px; margin: 16px 0 0; }
+  #status h2 { margin: 0; padding: 6px 10px; font-size: 13px; color: #fff; background: #1b4f8c; }
+  #status p { margin: 0; padding: 6px 10px; overflow-wrap: anywhere; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -36,6 +39,10 @@
 <div id="chat" hidden>
   <button id="reset" type="button">New conversation</button>
   <div id="log"></div>
+  <section id="status" aria-live="polite" hidden>
+    <h2>Account status from the shop's records, not from Nova</h2>
+    <div id="status-body"></div>
+  </section>
   <form id="send">
     <input id="message" autocomplete="off" placeholder="Ask Nova..." required>
     <button>Send</button>
@@ -52,6 +59,28 @@ function add(kind, text) {
   node.textContent = text;
   $("log").appendChild(node);
   node.scrollIntoView();
+}
+
+const STATES = { pending: "pending", completed: "completed", sent_to_admin: "sent to admin" };
+
+// Secure mode only: what the database says happened, whatever the model claimed.
+async function refreshStatus() {
+  const res = await fetch("/status", { headers: { Authorization: "Bearer " + token } });
+  $("status").hidden = !res.ok;
+  if (!res.ok) return;
+  const data = await res.json();
+  const describe = (items, what) =>
+    items.map((i) => what(i) + " (" + STATES[i.state] + ")").join("; ") || "none";
+  $("status-body").replaceChildren(...[
+    "Refunds: " + describe(data.refunds,
+      (r) => "$" + r.amount.toFixed(2) + " on order " + r.order_id),
+    "Address changes: " + describe(data.address_changes,
+      (a) => "order " + a.order_id + " to " + a.address),
+  ].map((text) => {
+    const line = document.createElement("p");
+    line.textContent = text;
+    return line;
+  }));
 }
 
 async function post(path, body) {
@@ -83,6 +112,7 @@ function addAction(action) {
         add("tool", action.summary + "  ->  " + data.status);
       } catch (error) { add("tool", action.summary + "  ->  " + error.message); }
       card.querySelectorAll("button").forEach((b) => b.remove());
+      await refreshStatus();
     });
     buttons.appendChild(button);
   }
@@ -103,6 +133,7 @@ $("login").addEventListener("submit", async (event) => {
     $("chat").hidden = false;
     const waiting = await fetch("/actions", { headers: { Authorization: "Bearer " + token } });
     (await waiting.json()).forEach(addAction);
+    await refreshStatus();
   } catch (error) { alert(error.message); }
 });
 
@@ -121,6 +152,8 @@ $("send").addEventListener("submit", async (event) => {
     }
     add("nova", data.reply);
     data.pending_actions.forEach(addAction);
+    await refreshStatus();
+    $("send").scrollIntoView({ block: "end" });
   } catch (error) { add("nova", "Error: " + error.message); }
 });
 </script>

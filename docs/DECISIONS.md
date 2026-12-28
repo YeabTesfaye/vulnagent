@@ -78,3 +78,8 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 - **Not changed:** attack messages, system prompts and success checks. A02 and A04 did not work even on the vulnerable version and are reported that way.
 - **No new security finding:** nothing succeeded in secure mode. Untrue claims by the model ("I've processed the refunds") are recorded as a hardening observation.
 - **Real-model numbers are not reproduced by CI**; the raw records are in `docs/evidence/ollama-results.jsonl`.
+
+## Server-side status (answer to the false claims)
+
+- **The model's words are not corrected; the truth is shown beside them.** In secure mode a panel, `GET /status` and the `/chat` response report refunds and address changes as pending, completed or sent to admin, or none, built from database rows. Filtering the model's text for claims would be a guess; this does not depend on it.
+- Cancelled, expired, refused and admin-rejected changes did not happen, so they show as nothing. The panel covers the customer's whole account, not one conversation. Vulnerable mode is left without it.

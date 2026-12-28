@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 from app.agent import actions, policy
 from app.agent.loop import run_agent
+from app.agent.status import account_status
 from app.auth import AdminUser, CurrentUser, DbDep, SettingsDep, authenticate, create_token
 from app.config import ROOT, Settings, get_settings
 from app.db import make_engine, make_session_factory
@@ -158,7 +159,15 @@ def create_app(
             "tool_calls": [asdict(call) for call in result.tool_calls],
             "pending_actions": result.pending_actions,
             "conversation_id": conversation_id,
+            # From the database, never from the model. Secure mode only.
+            "account_status": None if settings.vulnerable else account_status(db, user, clock()),
         }
+
+    @app.get("/status")
+    def status(user: CurrentUser, db: DbDep) -> dict[str, list[dict[str, Any]]]:
+        if settings.vulnerable:
+            raise HTTPException(404, "Not available in vulnerable mode")
+        return account_status(db, user, clock())
 
     # These three are for the signed-in customer. No tool can reach them.
     @app.get("/actions")
