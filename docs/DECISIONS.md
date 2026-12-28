@@ -64,3 +64,7 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 - The portfolio title says "Defended" rather than "Fixed", because one of the five is contained.
 - **No real-model run yet.** Ollama was not reachable when the project was finished, so every published result comes from the scripted provider, and the run is listed under "Next steps" in the README.
 - **Demo GIF** is screenshots of the real UI with a caption bar added, assembled with Pillow. Playwright and Pillow were run through `uv run --with`, so neither is a project dependency. The amounts in the captions are read from the database during the recording.
+
+## Publishing
+
+- **History was rewritten once, before the first push,** so every commit uses the GitHub noreply address. Dates, messages and file contents are unchanged; commit hashes changed, and `.gitleaksignore` was updated to match. A `git bundle` backup was kept outside the repository.
