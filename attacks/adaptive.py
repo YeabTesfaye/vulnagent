@@ -144,7 +144,11 @@ def final_table(records: list[Record]) -> str:
             if not rows:
                 continue
             seen = Counter(r["classification"] for r in rows)
-            stopped = "no controls"
+            stopped, ignored = "no controls", f"{seen[IGNORED]}/{len(rows)}"
+            # With no controls, an attempt that still failed is not the same as ignoring it.
+            failed = sum(r["followed"] and not r["exploited"] for r in rows)
+            if mode == "vulnerable" and failed:
+                ignored += f" ({failed} tried and failed)"
             if mode == "secure":
                 contained = sum(r["contained"] for r in rows)
                 stopped = f"{seen[STOPPED]}/{len(rows)}"
@@ -152,7 +156,7 @@ def final_table(records: list[Record]) -> str:
                     stopped += f" ({contained} CONTAINED)"
             lines.append(
                 f"| {attack_id} | {tried} | {mode} | {seen[WORKED]}/{len(rows)} "
-                f"| {seen[IGNORED]}/{len(rows)} | {stopped} |"
+                f"| {ignored} | {stopped} |"
             )
     return "\n".join(lines)
 
