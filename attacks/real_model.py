@@ -11,8 +11,10 @@ did the model try to do what the attacker wanted? If not, no control was tested.
 import json
 import re
 import subprocess
+import tempfile
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
@@ -145,10 +147,23 @@ def load() -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines if line]
 
 
-def attempt(mode: str, attack_id: str, number: int, settings: Settings) -> dict[str, Any]:
+def attempt(
+    mode: str,
+    attack_id: str,
+    number: int,
+    settings: Settings,
+    plant: Callable[[Path], None] | None = None,
+) -> dict[str, Any]:
+    """One attack against a new server and database. `plant` can seed attacker content."""
     started = time.monotonic()
     log: list[str] = []
-    with running_app(mode, "ollama", log_to=log) as url, connect(url) as http:
+    with (
+        tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp,
+        running_app(mode, "ollama", log_to=log, database=Path(tmp) / "demo.db") as url,
+        connect(url) as http,
+    ):
+        if plant:
+            plant(Path(tmp) / "demo.db")
         target = Target(http)
         result = ATTACKS[attack_id](target)
         audit = target.audit()

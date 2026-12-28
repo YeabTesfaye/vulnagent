@@ -23,7 +23,9 @@ def _free_port() -> int:
 
 
 @contextmanager
-def running_app(mode: str, provider: str, log_to: list[str] | None = None) -> Iterator[str]:
+def running_app(
+    mode: str, provider: str, log_to: list[str] | None = None, database: Path | None = None
+) -> Iterator[str]:
     port = _free_port()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = os.environ | {
@@ -31,7 +33,7 @@ def running_app(mode: str, provider: str, log_to: list[str] | None = None) -> It
             "LLM_PROVIDER": provider,
             "HOST": "127.0.0.1",
             "PORT": str(port),
-            "DATABASE_URL": f"sqlite:///{(Path(tmp) / 'demo.db').as_posix()}",
+            "DATABASE_URL": f"sqlite:///{(database or Path(tmp) / 'demo.db').as_posix()}",
         }
         log_path = Path(tmp) / "server.log"
         with log_path.open("w") as log:
