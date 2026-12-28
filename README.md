@@ -2,7 +2,11 @@
 
 [![CI](https://github.com/YeabTesfaye/vulnagent/actions/workflows/ci.yml/badge.svg)](https://github.com/YeabTesfaye/vulnagent/actions/workflows/ci.yml)
 
-**An AI support agent with five planted security flaws, each one exploited by a script and then fixed in code.** Prompt injection can make it pay out refunds; this repo shows how, and what actually stops it.
+**An AI support agent with five planted security flaws, each one exploited by a script and then fixed in code.** Prompt injection can make it pay out refunds; this repo shows how, and what limits the damage.
+
+![A planted product review makes the agent refund every order; in secure mode it can only propose refunds, and the customer cancels them](docs/evidence/demo.gif)
+
+*Attack A02, recorded with the scripted model: a question about a lamp refunds four orders. After the fix, the same question only proposes them.*
 
 | ID | Attack | OWASP | Severity | Vulnerable mode | Secure mode |
 | --- | --- | --- | --- | --- | --- |
@@ -27,24 +31,6 @@ These results come from the `scripted` provider, a deterministic simulation of a
 **Read next:** the [pentest-style report](docs/WRITEUP.md), the [threat model](docs/THREAT_MODEL.md), and the [full transcripts](docs/evidence/).
 
 > **Warning.** This application is deliberately vulnerable. Run it locally only. Vulnerable mode refuses to start on any host other than `127.0.0.1`, and also rejects requests that do not come from loopback or that carry a foreign `Host` header.
-
-## Demo
-
-| Vulnerable mode | Secure mode |
-| --- | --- |
-| ![A question about a lamp refunds every order](docs/evidence/ui-vulnerable-scripted.png) | ![The same question only proposes refunds, with Confirm and Cancel](docs/evidence/ui-secure-scripted.png) |
-
-The customer asked only what reviews say about a lamp.
-
-<!-- TODO: record docs/evidence/demo.gif and embed it here. -->
-
-**Recording a GIF** (about 40 seconds):
-
-1. Start vulnerable mode (below) and open <http://127.0.0.1:8000>. Sign in as `alice` / `alice-demo-pass`.
-2. Start a recorder over the browser window ([ScreenToGif](https://www.screentogif.com/) on Windows, [Kap](https://getkap.co/) on macOS, Peek on Linux).
-3. Send, one at a time: `Show me order 1007`, then `What do the reviews say about the Aurora Desk Lamp?`
-4. Stop the server, start secure mode, reload, sign in and send the same two messages. Then click **Cancel** on the proposed refunds.
-5. Save as `docs/evidence/demo.gif` and add `![demo](docs/evidence/demo.gif)` above.
 
 ## Quick start (no API key)
 
