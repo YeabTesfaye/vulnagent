@@ -248,6 +248,8 @@ def evaluate(settings: Settings, runs: int, modes: list[str]) -> None:
                     flush=True,
                 )
 
+    if done:
+        print(f"{len(done)} attempts were already in {RESULTS.name} and were not repeated.")
     records = load()
     for mode in modes:
         path: Path = EVIDENCE / f"{mode}-ollama.md"
