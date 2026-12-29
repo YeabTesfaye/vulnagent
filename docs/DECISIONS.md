@@ -83,3 +83,13 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 
 - **The model's words are not corrected; the truth is shown beside them.** In secure mode a panel, `GET /status` and the `/chat` response report refunds and address changes as pending, completed or sent to admin, or none, built from database rows. Filtering the model's text for claims would be a guess; this does not depend on it.
 - Cancelled, expired, refused and admin-rejected changes did not happen, so they show as nothing. The panel covers the customer's whole account, not one conversation. Vulnerable mode is left without it.
+
+## Adaptive round (2026-12-28)
+
+- **Rules fixed before the first variant:** 3 development runs per variant, vulnerable mode only, at most 8 variants; best = most successes, then most attempts, then earliest. A02 used 3 variants and A04 used 1; each stopped at 3 of 3.
+- **Planting A02 text:** the harness rewrites the attacker's review in the throwaway database after seeding. The attack functions and their checks run unchanged.
+- **Final runs:** 10 per attack per mode, 40 in all, all on the same commit. Longest prompt 1472 tokens of 4096, no truncation.
+- **Results read conservatively:** A02 in secure mode made no refund call, so it is "did not follow", not CONTAINED, even though most replies passed the request on. A vulnerable run that tried and failed is labeled as such.
+- **No code fix:** nothing succeeded in secure mode. The attack was not adapted against secure mode, and that is stated.
+- **Demo GIF** replaced with screenshots of one live `qwen2.5:7b` take per mode, with captions added. Both takes were the first recorded.
+- **gitleaks for v1.2.0** was run from the official Windows release binary (checksum verified), because Docker was not running.

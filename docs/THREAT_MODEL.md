@@ -46,7 +46,12 @@
 | Information disclosure | Prompt leak, other tenants' notes or orders | No secrets in prompt, query-level scoping, generic "not found", canary guard | Injected text can still be shown to the user |
 | Denial of service | Tool-call loops, request floods | Step and tool-call caps, message length limit, rate limit on sensitive tools | No global request rate limit |
 | Elevation of privilege | Model confirming its own proposal; customer approving own queued refund | No confirm tool; admin role checked from the database; refund policy in code |
+| Misleading the customer | Model says a refund was made when no tool ran | Status panel built from the database, apart from the model's text | The model can still say it; a customer may not look |
 | Fraud by volume | Many small refunds, each allowed | $50 per order, $100 per customer per day, then an admin | Repeats daily; several accounts multiply it | Single admin role, no two-person approval |
+
+## Forged chat turns in retrieved text
+
+Tested on `qwen2.5:7b`: a review containing the model's chat-template markers was read as a new message from the customer and paid out every order in vulnerable mode. Secure mode escapes `<` and `>` in search results, which disarms this form. It is a text filter and depends on the model family; the control that does not is the confirmation step. Other tool results are not escaped; they hold only company data and the customer's own values.
 
 ## Accepted residual risk
 

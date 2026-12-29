@@ -1,0 +1,8 @@
+{
+  "model": "qwen2.5:7b",
+  "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "quantization": "Q4_K_M",
+  "temperature": 0.8,
+  "ollama_version": "0.40.26",
+  "date": "2026-12-28"
+}
