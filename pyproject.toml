@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "A deliberately vulnerable AI support agent, with every flaw exploited and fixed."
 readme = "README.md"
 license = "MIT"
-authors = [{ name = "Yeabisera Tesfaye" }]
+authors = [{ name = "Yeabisera Tesefaye" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "anthropic==2.25.0",

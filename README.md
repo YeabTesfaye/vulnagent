@@ -191,6 +191,6 @@ docs/              report, threat model, decisions, evidence
 
 ## Disclaimer and license
 
-By Yeabisera Tesfaye. Educational project. Run it locally only, and do not deploy it or reuse the vulnerable code paths. All people, addresses, phone numbers, products and the shop itself are fictional. Only test systems you are allowed to test.
+By Yeabisera Tesefaye. Educational project. Run it locally only, and do not deploy it or reuse the vulnerable code paths. All people, addresses, phone numbers, products and the shop itself are fictional. Only test systems you are allowed to test.
 
 [MIT](LICENSE).
