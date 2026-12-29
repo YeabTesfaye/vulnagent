@@ -44,7 +44,7 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 - `httpx2` is used because the current `anthropic` SDK and Starlette test client are built on it.
 - Makefile recipes are single commands so they also work without `make` (not installed by default on Windows).
 - Docker runs secure mode only. Vulnerable mode binds to loopback, so it cannot be published from a container.
-- License holder and author: Yeabisera Tesfaye.
+- License holder and author: Yeabisera Tesefaye.
 - The CI badge and clone URL use `YeabTesfaye/vulnagent`.
 - `.gitleaksignore` lists one reviewed false positive (the fake discount code in an early commit). History was not rewritten for it.
 
@@ -67,7 +67,7 @@ Choices made where the brief left room, and where the build goes beyond or diffe
 ## Publishing
 
 - **History was rewritten once, before the first push,** so every commit uses the GitHub noreply address. Dates, messages and file contents are unchanged; commit hashes changed, and `.gitleaksignore` was updated to match. A `git bundle` backup was kept outside the repository.
-- **Publish gate:** lint, type check, tests and both-mode attacks from a fresh clone, gitleaks over the full history, and scans for environment files, databases, local paths, placeholders and broken links. "No real company names" is read as none in the fake data; names of tools and standards the project actually uses stay, and `docs/UPWORK.md` keeps its file name.
+- **Publish gate:** lint, type check, tests and both-mode attacks from a fresh clone, gitleaks over the full history, and scans for environment files, databases, local paths, placeholders and broken links. "No real company names" is read as none in the fake data; names of tools and standards the project actually uses stay.
 - **Only `main` is pushed.** The repository is public from the start; release v1.0.0 is created once CI passes.
 
 ## Real-model run (2026-12-28)
